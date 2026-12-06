@@ -96,12 +96,12 @@ function renderHome() {
   return el(`<section class="card home">
     <p class="eyebrow">自我探索 · 感情与相处</p>
     <h1>看清你在感情和相处里的模式</h1>
-    <p class="lead">大约 8–10 分钟。先答 8 道情境题，再答 50 道人格题，完成后立即在浏览器本地生成完整报告，并可保存报告长图。</p>
+    <p class="lead">大约 8–10 分钟。先答 8 道情境题，再答 50 道人格题，完成后在浏览器本地生成「关系五维 · 完整报告」，并可保存报告长图。</p>
     <ul class="bullets">
       <li>作答与计分全部在本地完成，不上传答案，不设账号</li>
       <li>理论来源：大五人格；题目来自公有领域 IPIP（Goldberg, 1992）</li>
       <li>这是自我探索工具，不是心理诊断，也不能预测一段关系会不会成功</li>
-      <li>完整报告现在即可生成；后续如开通付费解锁，会单独说明（当前无需付费）</li>
+      <li>测完即可获得完整正式报告，并支持保存报告长图</li>
     </ul>
     <div class="nav-row">
       <button type="button" class="btn primary" data-action="start">开始测评</button>
@@ -197,49 +197,116 @@ function renderIpip() {
 
 function renderReport() {
   const r = state.report;
-  const bars = r.dimensions
-    .map(
-      (d) => `<div class="bar-row">
+  const toc = `
+    <nav class="report-toc" aria-label="报告目录">
+      <a href="#sec-read">阅读说明</a>
+      <a href="#sec-dims">五维分数</a>
+      <a href="#sec-combo">突出组合</a>
+      <a href="#sec-close">靠近与后退</a>
+      <a href="#sec-conflict">冲突</a>
+      <a href="#sec-commit">承诺与节奏</a>
+      <a href="#sec-tips">建议</a>
+      <a href="#sec-method">方法与声明</a>
+    </nav>`;
+
+  const dims = r.dimensions
+    .map((d) => {
+      const pct = (d.position * 100).toFixed(1);
+      return `<article class="dim-card">
         <div class="bar-meta">
-          <span class="bar-name">${escapeHtml(d.name)}</span>
-          <span class="bar-score">${d.score}<span class="muted"> / 50 · ${d.level}</span></span>
+          <h3 class="bar-name">${escapeHtml(d.name)}</h3>
+          <span class="bar-score">${d.score}<span class="muted"> / 50 · ${escapeHtml(d.level)}</span></span>
         </div>
         <div class="bar-track" aria-hidden="true">
-          <div class="bar-fill" style="width:${(d.position * 100).toFixed(1)}%"></div>
+          <div class="bar-fill" style="width:${pct}%"></div>
           <div class="bar-mid" title="量表中点 30"></div>
         </div>
+        <p class="dim-label">在关系里通常意味着什么</p>
         <p class="bar-meaning">${escapeHtml(d.meaning)}</p>
-      </div>`,
-    )
+        <div class="dim-split">
+          <div>
+            <p class="dim-label">可能的优势</p>
+            <p class="dim-note">${escapeHtml(d.strength)}</p>
+          </div>
+          <div>
+            <p class="dim-label">需要留意</p>
+            <p class="dim-note">${escapeHtml(d.watch)}</p>
+          </div>
+        </div>
+      </article>`;
+    })
     .join('');
 
-  const suggestions = r.suggestions.map((s) => `<li>${escapeHtml(s)}</li>`).join('');
+  const sectionParas = (section) =>
+    (section.paragraphs || [])
+      .map(
+        (p) => `<div class="subsec">
+        ${p.title ? `<h3 class="subsec-title">${escapeHtml(p.title)}</h3>` : ''}
+        <p>${escapeHtml(p.text)}</p>
+      </div>`,
+      )
+      .join('');
+
+  const comboParas = (r.combo?.paragraphs || [])
+    .map((p) => `<p>${escapeHtml(p)}</p>`)
+    .join('');
+
+  const tips = (r.suggestions || [])
+    .map((s, i) => {
+      const steps = (s.steps || []).map((st) => `<li>${escapeHtml(st)}</li>`).join('');
+      const badge = s.firstTry ? `<span class="tip-badge">可以先试的一步</span>` : '';
+      return `<article class="tip-card">
+        <header class="tip-head">
+          <span class="tip-n">${i + 1}</span>
+          <h3 class="tip-title">${escapeHtml(s.title)}</h3>
+          ${badge}
+        </header>
+        <p class="tip-why"><span class="dim-label">为何适合你</span>${escapeHtml(s.why)}</p>
+        <p class="dim-label">可以怎么做</p>
+        <ol class="tip-steps">${steps}</ol>
+      </article>`;
+    })
+    .join('');
+
+  const how = (r.howToRead || []).map((p) => `<li>${escapeHtml(p)}</li>`).join('');
   const exportLabel = state.exporting ? '正在生成图片…' : '保存报告图';
+  const eyebrow = state.sample ? '示例 · 完整报告' : '完整报告';
 
   return el(`<section class="card report">
-    <p class="eyebrow">${state.sample ? '示例报告' : '你的报告'}</p>
-    <h1 class="keyword">相处关键词：${escapeHtml(r.keyword)}</h1>
-    <p class="lead">以下分数范围均为本测试量表 10–50 的位置（中点 30），不是常模百分位，也不是诊断。</p>
+    <p class="eyebrow">${eyebrow}</p>
+    <p class="report-kicker">${escapeHtml(r.title || '关系五维 · 完整报告')} · ${escapeHtml(r.generatedAt || '')}</p>
+    <h1 class="keyword">${escapeHtml(r.keyword)}</h1>
+    <p class="lead keyword-explain">${escapeHtml(r.keywordExplain || '')}</p>
+    ${r.contextBrief?.summary ? `<p class="context-brief">${escapeHtml(r.contextBrief.summary)}</p>` : ''}
+    ${toc}
 
-    <h2>五维分数</h2>
-    <div class="bars">${bars}</div>
+    <h2 id="sec-read">如何阅读这份报告</h2>
+    <ul class="how-read">${how}</ul>
 
-    <h2>你在关系里通常怎么靠近和后退</h2>
-    <p>${escapeHtml(r.closeness)}</p>
+    <h2 id="sec-dims">五维分数与关系含义</h2>
+    <p class="hint">条形图中点对应量表 30 分，表示本量表位置，不是常模百分位。</p>
+    <div class="bars dim-list">${dims}</div>
 
-    <h2>吵架或冲突时容易怎样</h2>
-    <p>${escapeHtml(r.conflict)}</p>
+    <h2 id="sec-combo">${escapeHtml(r.combo?.title || '突出组合解读')}</h2>
+    <div class="prose-block">${comboParas}</div>
 
-    <h2>对承诺和节奏的需求</h2>
-    <p>${escapeHtml(r.commitment)}</p>
+    <h2 id="sec-close">${escapeHtml(r.closeness?.title || '靠近与后退')}</h2>
+    <div class="prose-block">${sectionParas(r.closeness || {})}</div>
 
-    <h2>三条可试的建议</h2>
+    <h2 id="sec-conflict">${escapeHtml(r.conflict?.title || '吵架或冲突时容易怎样')}</h2>
+    <div class="prose-block">${sectionParas(r.conflict || {})}</div>
+
+    <h2 id="sec-commit">${escapeHtml(r.commitment?.title || '对承诺和节奏的需求')}</h2>
+    <div class="prose-block">${sectionParas(r.commitment || {})}</div>
+
+    <h2 id="sec-tips">针对这次卡点的建议</h2>
     <p class="hint">针对你选的卡点「${escapeHtml(r.stuckLabel || '')}」，并参考你希望建议偏「${escapeHtml(r.preferLabel || '')}」的方向。${r.noPartner ? '你选择先看自己的模式，下列建议写给你自己，不假设有固定对象。' : ''}</p>
-    <ol class="suggestions">${suggestions}</ol>
+    <div class="tip-list">${tips}</div>
 
-    <div class="disclaimer">
+    <div class="disclaimer" id="sec-method">
+      <h2 class="disclaimer-title">方法与声明</h2>
       <p>题目来自公有领域 IPIP（<a href="https://ipip.ori.org" target="_blank" rel="noopener">https://ipip.ori.org</a>），基于大五人格模型（Goldberg, 1992）。本测试是自我探索参考，不是心理诊断，也不能预测一段关系是否成功。中文题目为产品译本，并非官方 NEO 量表。</p>
-      <p class="badge-inline">作答仅存于本机 · 完整报告已生成</p>
+      <p class="badge-inline">${escapeHtml(r.disclaimer?.local || '作答仅存于本机 · 关系五维完整报告')}</p>
     </div>
 
     <div class="nav-row report-actions">
@@ -249,9 +316,10 @@ function renderReport() {
     <div class="nav-row">
       <button type="button" class="btn ghost" data-action="restart">重新测评</button>
     </div>
-    <p class="hint export-hint">「保存报告图」会在本机生成一张适合手机分享的长图（含关键词、五维分数、靠近/冲突/承诺、三条建议与声明），不会上传你的答案。</p>
+    <p class="hint export-hint">「保存报告图」会在本机生成一张适合手机分享的长图（完整报告结构），不会上传你的答案。</p>
   </section>`);
 }
+
 
 function bind(root) {
   if (root.dataset.bound === '1') return;
