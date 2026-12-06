@@ -197,26 +197,39 @@ function renderIpip() {
 
 function renderReport() {
   const r = state.report;
+  const tocItems = [
+    ['sec-read', '阅读说明'],
+    ['sec-dims', '五维分数'],
+    ['sec-combo', '突出组合'],
+    ['sec-close', '靠近与后退'],
+    ['sec-conflict', '冲突'],
+    ['sec-commit', '承诺与节奏'],
+    ['sec-tips', '建议'],
+    ['sec-method', '方法与声明'],
+  ];
   const toc = `
     <nav class="report-toc" aria-label="报告目录">
-      <a href="#sec-read">阅读说明</a>
-      <a href="#sec-dims">五维分数</a>
-      <a href="#sec-combo">突出组合</a>
-      <a href="#sec-close">靠近与后退</a>
-      <a href="#sec-conflict">冲突</a>
-      <a href="#sec-commit">承诺与节奏</a>
-      <a href="#sec-tips">建议</a>
-      <a href="#sec-method">方法与声明</a>
+      <ol class="report-toc-list">
+        ${tocItems
+          .map(
+            ([id, label], i) =>
+              `<li><a href="#${id}"><span class="toc-n">${String(i + 1).padStart(2, '0')}</span><span class="toc-label">${label}</span></a></li>`,
+          )
+          .join('')}
+      </ol>
     </nav>`;
 
   const dims = r.dimensions
     .map((d) => {
       const pct = (d.position * 100).toFixed(1);
       return `<article class="dim-card">
-        <div class="bar-meta">
+        <header class="dim-head">
           <h3 class="bar-name">${escapeHtml(d.name)}</h3>
-          <span class="bar-score">${d.score}<span class="muted"> / 50 · ${escapeHtml(d.level)}</span></span>
-        </div>
+          <div class="dim-scoreblock" aria-label="分数 ${d.score} 分，共 50 分，${escapeHtml(d.level)}">
+            <span class="dim-score">${d.score}</span>
+            <span class="dim-score-meta"><span class="dim-denom">/ 50</span><span class="dim-level">${escapeHtml(d.level)}</span></span>
+          </div>
+        </header>
         <div class="bar-track" aria-hidden="true">
           <div class="bar-fill" style="width:${pct}%"></div>
           <div class="bar-mid" title="量表中点 30"></div>
@@ -254,12 +267,15 @@ function renderReport() {
   const tips = (r.suggestions || [])
     .map((s, i) => {
       const steps = (s.steps || []).map((st) => `<li>${escapeHtml(st)}</li>`).join('');
-      const badge = s.firstTry ? `<span class="tip-badge">可以先试的一步</span>` : '';
-      return `<article class="tip-card">
+      const first = s.firstTry ? ' tip-card--first' : '';
+      const mark = s.firstTry
+        ? `<p class="tip-mark">可以先试的一步</p>`
+        : '';
+      return `<article class="tip-card${first}">
+        ${mark}
         <header class="tip-head">
-          <span class="tip-n">${i + 1}</span>
+          <span class="tip-n">${String(i + 1).padStart(2, '0')}</span>
           <h3 class="tip-title">${escapeHtml(s.title)}</h3>
-          ${badge}
         </header>
         <p class="tip-why"><span class="dim-label">为何适合你</span>${escapeHtml(s.why)}</p>
         <p class="dim-label">可以怎么做</p>
@@ -270,44 +286,100 @@ function renderReport() {
 
   const how = (r.howToRead || []).map((p) => `<li>${escapeHtml(p)}</li>`).join('');
   const exportLabel = state.exporting ? '正在生成图片…' : '保存报告图';
-  const eyebrow = state.sample ? '示例 · 完整报告' : '完整报告';
+  const sampleNote = state.sample
+    ? `<span class="report-sample-note"> · 示例</span>`
+    : '';
+
+  const brief = r.contextBrief || {};
+  const metaRows = [
+    ['感情状态', brief.status],
+    ['这次对照', brief.focus],
+    ['此刻卡点', brief.stuck],
+  ]
+    .filter(([, v]) => v)
+    .map(
+      ([k, v]) =>
+        `<div class="report-meta-row"><dt>${k}</dt><dd>${escapeHtml(v)}</dd></div>`,
+    )
+    .join('');
+  const metaBlock = metaRows
+    ? `<dl class="report-meta">${metaRows}</dl>`
+    : '';
+
+  const section = (num, id, title, body) => `
+    <section class="report-section" id="${id}">
+      <h2 class="report-h2"><span class="sec-n">${num}</span><span class="sec-title">${title}</span></h2>
+      ${body}
+    </section>`;
 
   return el(`<section class="card report">
-    <p class="eyebrow">${eyebrow}</p>
-    <p class="report-kicker">${escapeHtml(r.title || '关系五维 · 完整报告')} · ${escapeHtml(r.generatedAt || '')}</p>
-    <h1 class="keyword">${escapeHtml(r.keyword)}</h1>
-    <p class="lead keyword-explain">${escapeHtml(r.keywordExplain || '')}</p>
-    ${r.contextBrief?.summary ? `<p class="context-brief">${escapeHtml(r.contextBrief.summary)}</p>` : ''}
+    <header class="report-header">
+      <div class="report-running">
+        <span class="report-product">关系五维</span>
+        <span class="report-running-meta">完整报告 · ${escapeHtml(r.generatedAt || '')}${sampleNote}</span>
+      </div>
+      <h1 class="keyword">${escapeHtml(r.keyword)}</h1>
+      <p class="lead keyword-explain">${escapeHtml(r.keywordExplain || '')}</p>
+      ${metaBlock}
+    </header>
     ${toc}
 
-    <h2 id="sec-read">如何阅读这份报告</h2>
-    <ul class="how-read">${how}</ul>
+    ${section(
+      '01',
+      'sec-read',
+      '如何阅读这份报告',
+      `<ul class="how-read">${how}</ul>`,
+    )}
 
-    <h2 id="sec-dims">五维分数与关系含义</h2>
-    <p class="hint">条形图中点对应量表 30 分，表示本量表位置，不是常模百分位。</p>
-    <div class="bars dim-list">${dims}</div>
+    ${section(
+      '02',
+      'sec-dims',
+      '五维分数与关系含义',
+      `<p class="hint">条形图中点对应量表 30 分，表示本量表位置，不是常模百分位。</p>
+    <div class="bars dim-list">${dims}</div>`,
+    )}
 
-    <h2 id="sec-combo">${escapeHtml(r.combo?.title || '突出组合解读')}</h2>
-    <div class="prose-block">${comboParas}</div>
+    ${section(
+      '03',
+      'sec-combo',
+      escapeHtml(r.combo?.title || '突出组合解读'),
+      `<div class="prose-block">${comboParas}</div>`,
+    )}
 
-    <h2 id="sec-close">${escapeHtml(r.closeness?.title || '靠近与后退')}</h2>
-    <div class="prose-block">${sectionParas(r.closeness || {})}</div>
+    ${section(
+      '04',
+      'sec-close',
+      escapeHtml(r.closeness?.title || '靠近与后退'),
+      `<div class="prose-block">${sectionParas(r.closeness || {})}</div>`,
+    )}
 
-    <h2 id="sec-conflict">${escapeHtml(r.conflict?.title || '吵架或冲突时容易怎样')}</h2>
-    <div class="prose-block">${sectionParas(r.conflict || {})}</div>
+    ${section(
+      '05',
+      'sec-conflict',
+      escapeHtml(r.conflict?.title || '吵架或冲突时容易怎样'),
+      `<div class="prose-block">${sectionParas(r.conflict || {})}</div>`,
+    )}
 
-    <h2 id="sec-commit">${escapeHtml(r.commitment?.title || '对承诺和节奏的需求')}</h2>
-    <div class="prose-block">${sectionParas(r.commitment || {})}</div>
+    ${section(
+      '06',
+      'sec-commit',
+      escapeHtml(r.commitment?.title || '对承诺和节奏的需求'),
+      `<div class="prose-block">${sectionParas(r.commitment || {})}</div>`,
+    )}
 
-    <h2 id="sec-tips">针对这次卡点的建议</h2>
-    <p class="hint">针对你选的卡点「${escapeHtml(r.stuckLabel || '')}」，并参考你希望建议偏「${escapeHtml(r.preferLabel || '')}」的方向。${r.noPartner ? '你选择先看自己的模式，下列建议写给你自己，不假设有固定对象。' : ''}</p>
-    <div class="tip-list">${tips}</div>
+    ${section(
+      '07',
+      'sec-tips',
+      '针对这次卡点的建议',
+      `<p class="hint">针对你选的卡点「${escapeHtml(r.stuckLabel || '')}」，并参考你希望建议偏「${escapeHtml(r.preferLabel || '')}」的方向。${r.noPartner ? '你选择先看自己的模式，下列建议写给你自己，不假设有固定对象。' : ''}</p>
+    <div class="tip-list">${tips}</div>`,
+    )}
 
-    <div class="disclaimer" id="sec-method">
-      <h2 class="disclaimer-title">方法与声明</h2>
+    <section class="report-section disclaimer" id="sec-method">
+      <h2 class="report-h2"><span class="sec-n">08</span><span class="sec-title">方法与声明</span></h2>
       <p>题目来自公有领域 IPIP（<a href="https://ipip.ori.org" target="_blank" rel="noopener">https://ipip.ori.org</a>），基于大五人格模型（Goldberg, 1992）。本测试是自我探索参考，不是心理诊断，也不能预测一段关系是否成功。中文题目为产品译本，并非官方 NEO 量表。</p>
-      <p class="badge-inline">${escapeHtml(r.disclaimer?.local || '作答仅存于本机 · 关系五维完整报告')}</p>
-    </div>
+      <p class="report-footnote">${escapeHtml(r.disclaimer?.local || '作答仅存于本机 · 关系五维完整报告')}</p>
+    </section>
 
     <div class="nav-row report-actions">
       <button type="button" class="btn primary" data-action="save-image" ${state.exporting ? 'disabled' : ''}>${exportLabel}</button>
@@ -319,7 +391,6 @@ function renderReport() {
     <p class="hint export-hint">「保存报告图」会在本机生成一张适合手机分享的长图（完整报告结构），不会上传你的答案。</p>
   </section>`);
 }
-
 
 function bind(root) {
   if (root.dataset.bound === '1') return;
