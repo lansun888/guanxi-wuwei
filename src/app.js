@@ -211,7 +211,9 @@ function renderReport() {
     ['sec-close', '靠近与后退'],
     ['sec-conflict', '冲突'],
     ['sec-commit', '承诺与节奏'],
+    ['sec-other', '对方视角'],
     ['sec-tips', '建议'],
+    ['sec-closeout', '收束'],
     ['sec-method', '方法与声明'],
   ];
   const toc = `
@@ -287,6 +289,7 @@ function renderReport() {
             <p class="dim-note">${escapeHtml(d.watch)}</p>
           </div>
         </div>
+        ${d.scene ? `<p class="dim-label">在相处里的具体样子</p><p class="dim-scene">${escapeHtml(d.scene)}</p>` : ''}
       </article>`;
     })
     .join('');
@@ -311,6 +314,9 @@ function renderReport() {
       const mark = s.firstTry
         ? `<span class="tip-mark">可以先试的一步</span>`
         : '';
+      const alt = s.alt
+        ? `<p class="tip-alt">${escapeHtml(s.alt)}</p>`
+        : '';
       return `<article class="tip-item">
         <header class="tip-head">
           <span class="tip-n">${String(i + 1).padStart(2, '0')}</span>
@@ -320,6 +326,7 @@ function renderReport() {
         <p class="tip-why"><span class="dim-label">为何适合你</span>${escapeHtml(s.why)}</p>
         <p class="dim-label">可以怎么做</p>
         <ol class="tip-steps">${steps}</ol>
+        ${alt}
       </article>`;
     })
     .join('');
@@ -368,6 +375,13 @@ function renderReport() {
         ${metaBlock}
       </header>
 
+      ${r.overview?.points?.length ? `<section class="report-overview" aria-label="卷首总览">
+        <h2 class="overview-title">${escapeHtml(r.overview.title || '这次报告建议你先抓住的三点')}</h2>
+        <ol class="overview-list">
+          ${(r.overview.points || []).map((p) => `<li>${escapeHtml(p)}</li>`).join('')}
+        </ol>
+      </section>` : ''}
+
       ${scoreTable}
       ${toc}
 
@@ -411,14 +425,29 @@ function renderReport() {
 
       ${section(
         '07',
+        'sec-other',
+        escapeHtml(r.otherView?.title || '和你相处的人可能会感受到什么'),
+        `<div class="prose-block">${sectionParas(r.otherView || {})}</div>`,
+      )}
+
+      ${section(
+        '08',
         'sec-tips',
         '针对这次卡点的建议',
         `<p class="hint">针对你选的卡点「${escapeHtml(r.stuckLabel || '')}」，并参考你希望建议偏「${escapeHtml(r.preferLabel || '')}」的方向。${r.noPartner ? '你选择先看自己的模式，下列建议写给你自己，不假设有固定对象。' : ''}</p>
-      <div class="tip-list">${tips}</div>`,
+      <div class="tip-list">${tips}</div>
+      ${r.weekSignals?.items?.length ? `<div class="week-signals"><h3 class="week-signals-title">${escapeHtml(r.weekSignals.title || '本周可以先观察的信号')}</h3><ul>${r.weekSignals.items.map((it) => `<li>${escapeHtml(it)}</li>`).join('')}</ul></div>` : ''}`,
+      )}
+
+      ${section(
+        '09',
+        'sec-closeout',
+        escapeHtml(r.closing?.title || '收束'),
+        `<div class="prose-block">${sectionParas(r.closing || {})}</div>`,
       )}
 
       <section class="report-section disclaimer" id="sec-method">
-        <h2 class="report-h2"><span class="sec-n">08</span><span class="sec-title">方法与声明</span></h2>
+        <h2 class="report-h2"><span class="sec-n">10</span><span class="sec-title">方法与声明</span></h2>
         <p>题目来自公有领域 IPIP（<a href="https://ipip.ori.org" target="_blank" rel="noopener">https://ipip.ori.org</a>），基于大五人格模型（Goldberg, 1992）。本测试是自我探索参考，不是心理诊断，也不能预测一段关系是否成功。中文题目为产品译本，并非官方 NEO 量表。</p>
         <p class="report-footnote">${escapeHtml(r.disclaimer?.local || '作答仅存于本机 · 关系五维完整报告')}</p>
       </section>

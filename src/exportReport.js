@@ -47,6 +47,7 @@ export function buildExportNode(report, { sample = false } = {}) {
         <p class="ex-p">${escapeHtml(d.strength)}</p>
         <p class="ex-label">需要留意</p>
         <p class="ex-p">${escapeHtml(d.watch)}</p>
+        ${d.scene ? `<p class="ex-label">在相处里的具体样子</p><p class="ex-p">${escapeHtml(d.scene)}</p>` : ''}
       </div>`;
     })
     .join('');
@@ -69,6 +70,7 @@ export function buildExportNode(report, { sample = false } = {}) {
     .map((s, i) => {
       const steps = (s.steps || []).map((st) => `<li>${escapeHtml(st)}</li>`).join('');
       const mark = s.firstTry ? `<span class="ex-mark">可以先试的一步</span>` : '';
+      const alt = s.alt ? `<p class="ex-alt">${escapeHtml(s.alt)}</p>` : '';
       return `<div class="ex-tip">
         <div class="ex-tip-h">
           <span class="ex-tip-n">${String(i + 1).padStart(2, '0')}</span>
@@ -79,6 +81,7 @@ export function buildExportNode(report, { sample = false } = {}) {
         <p class="ex-p">${escapeHtml(s.why)}</p>
         <p class="ex-label">可以怎么做</p>
         <ol class="ex-steps">${steps}</ol>
+        ${alt}
       </div>`;
     })
     .join('');
@@ -122,6 +125,8 @@ export function buildExportNode(report, { sample = false } = {}) {
       <p class="ex-lead">${escapeHtml(report.keywordExplain || '')}</p>
       ${metaRows ? `<div class="ex-meta">${metaRows}</div>` : ''}
 
+      ${report.overview?.points?.length ? `<div class="ex-overview"><p class="ex-overview-t">${escapeHtml(report.overview.title || '这次报告建议你先抓住的三点')}</p><ol>${report.overview.points.map((p) => `<li>${escapeHtml(p)}</li>`).join('')}</ol></div>` : ''}
+
       <div class="ex-score-summary">
         <div class="ex-score-head">
           <span class="ex-score-title">五维分数总表</span>
@@ -140,12 +145,22 @@ export function buildExportNode(report, { sample = false } = {}) {
       ${sec('06', escapeHtml(report.commitment?.title || '承诺与节奏'), block(report.commitment))}
       ${sec(
         '07',
-        '针对这次卡点的建议',
-        `<p class="ex-hint">卡点：${escapeHtml(report.stuckLabel || '')}${report.noPartner ? ' · 写给你自己的模式' : ''}</p>${tips}`,
+        escapeHtml(report.otherView?.title || '和你相处的人可能会感受到什么'),
+        block(report.otherView),
       )}
+      ${sec(
+        '08',
+        '针对这次卡点的建议',
+        `<p class="ex-hint">卡点：${escapeHtml(report.stuckLabel || '')}${report.noPartner ? ' · 写给你自己的模式' : ''}</p>${tips}${
+          report.weekSignals?.items?.length
+            ? `<div class="ex-week"><p class="ex-label">${escapeHtml(report.weekSignals.title || '本周可以先观察的信号')}</p><ul>${report.weekSignals.items.map((it) => `<li>${escapeHtml(it)}</li>`).join('')}</ul></div>`
+            : ''
+        }`,
+      )}
+      ${sec('09', escapeHtml(report.closing?.title || '收束'), block(report.closing))}
 
       <div class="ex-sec ex-foot">
-        <h2 class="ex-h2"><span class="ex-sec-n">08</span><span>方法与声明</span></h2>
+        <h2 class="ex-h2"><span class="ex-sec-n">10</span><span>方法与声明</span></h2>
         <p>${escapeHtml(report.disclaimer?.ipip || '')}</p>
         <p class="ex-local">${escapeHtml(report.disclaimer?.local || '作答仅存于本机 · 关系五维')}</p>
       </div>
@@ -235,6 +250,20 @@ function injectExportStyles(host) {
       color: #6b6560;
     }
     .ex-meta-v { color: #1a1816; line-height: 1.55; }
+    .ex-overview { margin: 0 0 14px; padding-bottom: 12px; border-bottom: 1px solid #d9d4cc; }
+    .ex-overview-t {
+      margin: 0 0 6px;
+      font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+    }
+    .ex-overview ol { margin: 0; padding-left: 1.15rem; font-size: 12.5px; line-height: 1.7; }
+    .ex-overview li { margin: 4px 0; }
+    .ex-alt { margin: 6px 0 0; font-size: 11.5px; color: #6b6560; line-height: 1.55; }
+    .ex-week { margin-top: 12px; }
+    .ex-week ul { margin: 4px 0 0; padding-left: 1.1rem; font-size: 12px; line-height: 1.6; color: #1a1816; }
+
     .ex-score-summary { margin: 0 0 4px; }
     .ex-score-head { margin-bottom: 8px; }
     .ex-score-title {

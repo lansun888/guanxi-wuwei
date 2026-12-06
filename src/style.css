@@ -515,6 +515,69 @@ body:has(.shell--report) {
   color: #1a1816;
 }
 
+/* 卷首总览 */
+.report-overview {
+  margin: 4px 0 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #d9d4cc;
+}
+
+.overview-title {
+  margin: 0 0 10px;
+  font-family: var(--serif);
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #1a1816;
+}
+
+.overview-list {
+  margin: 0;
+  padding-left: 1.2rem;
+  font-size: 14.5px;
+  line-height: 1.8;
+  color: #1a1816;
+}
+
+.overview-list li { margin: 8px 0; }
+
+.dim-scene {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.8;
+  color: #2c2926;
+}
+
+.tip-alt {
+  margin: 10px 0 0 !important;
+  font-size: 13px !important;
+  line-height: 1.65 !important;
+  color: #6b6560 !important;
+}
+
+.week-signals {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid #d9d4cc;
+}
+
+.week-signals-title {
+  margin: 0 0 8px;
+  font-family: var(--serif);
+  font-size: 0.98rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.week-signals ul {
+  margin: 0;
+  padding-left: 1.2rem;
+  font-size: 14px;
+  line-height: 1.75;
+}
+
+.week-signals li { margin: 6px 0; }
+
 /* 分数总表 */
 .score-summary {
   margin: 8px 0 0;

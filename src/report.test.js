@@ -13,6 +13,24 @@ function answersForSample() {
   return answers;
 }
 
+function bodyLen(report) {
+  const chunks = [
+    report.keywordExplain,
+    ...(report.overview?.points || []),
+    ...(report.howToRead || []),
+    ...(report.dimensions || []).flatMap((d) => [d.meaning, d.strength, d.watch, d.scene]),
+    ...(report.combo?.paragraphs || []),
+    ...(report.closeness?.paragraphs || []).map((p) => p.text),
+    ...(report.conflict?.paragraphs || []).map((p) => p.text),
+    ...(report.commitment?.paragraphs || []).map((p) => p.text),
+    ...(report.otherView?.paragraphs || []).map((p) => p.text),
+    ...(report.suggestions || []).flatMap((s) => [s.why, ...(s.steps || []), s.alt]),
+    ...(report.weekSignals?.items || []),
+    ...(report.closing?.paragraphs || []).map((p) => p.text),
+  ];
+  return chunks.join('').length;
+}
+
 const sampleContext = {
   q1: '恋爱中',
   q2: '正在进行中的这段',
@@ -33,6 +51,16 @@ const noPartnerContext = {
   q8: '怎么跟自己这类性格相处，少一点内耗',
 };
 
+const distanceContext = {
+  ...sampleContext,
+  q3: '想要的距离不一样，一个要近、一个要远',
+  q4: '希望马上把事情谈清楚',
+  q5: ['足够的空间和自由', '经常的陪伴和热络'],
+  q6: '靠近时觉得喘不过气，或觉得对方难以靠近',
+  q7: '我和现在（或最近）这个人，可能哪里合、哪里拧',
+  q8: '怎么判断这段关系是该调整，还是该重新衡量',
+};
+
 describe('buildReport full formal report', () => {
   it('builds keyword, thick dimensions, combo, and structured suggestions', () => {
     const scores = scoreIpip50(answersForSample());
@@ -50,36 +78,60 @@ describe('buildReport full formal report', () => {
 
     expect(report.contextBrief.summary).toContain('恋爱中');
     expect(report.contextBrief.stuck).toContain('吵架');
-    expect(report.howToRead).toHaveLength(3);
+    expect(report.howToRead.length).toBeGreaterThanOrEqual(3);
 
     expect(report.dimensions).toHaveLength(5);
     for (const d of report.dimensions) {
       expect(d.meaning.length).toBeGreaterThan(40);
-      expect(d.strength.length).toBeGreaterThan(8);
-      expect(d.watch.length).toBeGreaterThan(8);
+      expect(d.strength.length).toBeGreaterThan(40);
+      expect(d.watch.length).toBeGreaterThan(40);
+      expect(d.scene.length).toBeGreaterThan(20);
       expect(d.level).toBeTruthy();
       expect(d.position).toBeGreaterThanOrEqual(0);
       expect(d.position).toBeLessThanOrEqual(1);
     }
 
+    expect(report.overview.points).toHaveLength(3);
     expect(report.combo.title).toBeTruthy();
-    expect(report.combo.paragraphs.length).toBeGreaterThanOrEqual(2);
+    expect(report.combo.paragraphs.length).toBeGreaterThanOrEqual(4);
 
-    expect(report.closeness.paragraphs.length).toBeGreaterThanOrEqual(2);
-    expect(report.conflict.paragraphs.length).toBeGreaterThanOrEqual(2);
+    expect(report.closeness.paragraphs.length).toBeGreaterThanOrEqual(3);
+    expect(report.conflict.paragraphs.length).toBeGreaterThanOrEqual(3);
     expect(report.commitment.paragraphs.length).toBeGreaterThanOrEqual(2);
+    expect(report.otherView.paragraphs.length).toBeGreaterThanOrEqual(2);
+    expect(report.closing.paragraphs.length).toBeGreaterThanOrEqual(2);
+    expect(report.weekSignals.items.length).toBeGreaterThanOrEqual(2);
 
     expect(report.suggestions).toHaveLength(3);
     expect(report.suggestions[0].firstTry).toBe(true);
     for (const s of report.suggestions) {
       expect(s.title.length).toBeGreaterThan(2);
-      expect(s.why.length).toBeGreaterThan(10);
-      expect(s.steps.length).toBeGreaterThanOrEqual(2);
+      expect(s.why.length).toBeGreaterThan(40);
+      expect(s.steps.length).toBeGreaterThanOrEqual(3);
+      expect(s.alt.length).toBeGreaterThan(10);
     }
 
     expect(report.disclaimer.ipip).toContain('IPIP');
     expect(report.disclaimer.ipip).toContain('Goldberg');
     expect(report.noPartner).toBe(false);
+
+    const n = bodyLen(report);
+    expect(n).toBeGreaterThanOrEqual(3500);
+    expect(n).toBeLessThanOrEqual(6000);
+  });
+
+  it('weaves q4–q7 into narrative for the sample path', () => {
+    const scores = scoreIpip50(answersForSample());
+    const report = buildReport({ scores, contextAnswers: sampleContext });
+    const blob = [
+      ...report.closeness.paragraphs.map((p) => p.text),
+      ...report.conflict.paragraphs.map((p) => p.text),
+      ...report.commitment.paragraphs.map((p) => p.text),
+    ].join('\n');
+    expect(blob).toMatch(/躲开|回来/);
+    expect(blob).toMatch(/不安|确认/);
+    expect(blob).toMatch(/模式/);
+    expect(blob).toMatch(/稳定和安心|被理解/);
   });
 
   it('avoids assuming a fixed partner when q2 is self-pattern', () => {
@@ -87,15 +139,30 @@ describe('buildReport full formal report', () => {
     const report = buildReport({ scores, contextAnswers: noPartnerContext });
 
     expect(report.noPartner).toBe(true);
+    expect(bodyLen(report)).toBeGreaterThanOrEqual(3000);
     const blob = [
       report.keywordExplain,
       ...report.closeness.paragraphs.map((p) => p.text),
+      ...report.otherView.paragraphs.map((p) => p.text),
       ...report.suggestions.flatMap((s) => [s.title, s.why, ...s.steps]),
+      ...report.closing.paragraphs.map((p) => p.text),
     ].join('\n');
 
     expect(blob).toMatch(/自己的模式|你自己|对自己/);
-    // should not lean on "你们这段" style fixed-partner framing in suggestions why/steps as primary
-    expect(report.suggestions[0].why + report.suggestions.map((s) => s.steps.join('')).join('')).not.toMatch(/你们这段关系/);
+    expect(report.suggestions[0].why + report.suggestions.map((s) => s.steps.join('')).join('')).not.toMatch(
+      /你们这段关系/,
+    );
+  });
+
+  it('branches for a different stuck point without empty templates', () => {
+    const scores = scoreIpip50(answersForSample());
+    const report = buildReport({ scores, contextAnswers: distanceContext });
+    expect(report.stuckLabel).toContain('距离');
+    expect(report.conflict.paragraphs[0].text.length).toBeGreaterThan(60);
+    expect(report.closeness.paragraphs.some((p) => /距离|靠近|喘/.test(p.text))).toBe(true);
+    expect(report.suggestions).toHaveLength(3);
+    expect(report.suggestions.every((s) => s.steps.length >= 3)).toBe(true);
+    expect(bodyLen(report)).toBeGreaterThanOrEqual(3200);
   });
 
   it('uses all-5 fixture scores without throwing', () => {
@@ -103,5 +170,6 @@ describe('buildReport full formal report', () => {
     const report = buildReport({ scores, contextAnswers: sampleContext });
     expect(report.dimensions.find((d) => d.id === 'ES').score).toBe(18);
     expect(report.suggestions).toHaveLength(3);
+    expect(report.overview.points).toHaveLength(3);
   });
 });
