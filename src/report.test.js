@@ -92,6 +92,15 @@ describe('buildReport full formal report', () => {
     }
 
     expect(report.overview.points).toHaveLength(3);
+    expect(report.guideModules).toHaveLength(6);
+    expect(report.keywordLead.length).toBeGreaterThan(10);
+    expect(report.portraits.left.rows.length).toBeGreaterThanOrEqual(4);
+    expect(report.portraits.right.rows.length).toBeGreaterThanOrEqual(4);
+    expect(report.portraits.left.rows.every((row) => row.label && row.value)).toBe(true);
+    expect(report.portraits.right.rows.some((row) => /冲突|躲开|不安|敏感/.test(row.label + row.value))).toBe(true);
+    // no composite / market score fields
+    expect(report.compositeScore).toBeUndefined();
+    expect(JSON.stringify(report)).not.toMatch(/竞争力|市场评|感情分|综合分/);
     expect(report.combo.title).toBeTruthy();
     expect(report.combo.paragraphs.length).toBeGreaterThanOrEqual(4);
 
@@ -139,6 +148,8 @@ describe('buildReport full formal report', () => {
     const report = buildReport({ scores, contextAnswers: noPartnerContext });
 
     expect(report.noPartner).toBe(true);
+    expect(report.portraits.left.title + report.portraits.right.title).toMatch(/你/);
+    expect(JSON.stringify(report.portraits)).not.toMatch(/你们这段/);
     expect(bodyLen(report)).toBeGreaterThanOrEqual(3000);
     const blob = [
       report.keywordExplain,

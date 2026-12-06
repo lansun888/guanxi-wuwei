@@ -2,6 +2,14 @@ import html2canvas from 'html2canvas';
 
 const EXPORT_WIDTH = 390;
 
+const DIM_COLORS = {
+  E: '#5b7c99',
+  A: '#5f8f74',
+  C: '#8a7355',
+  ES: '#9a6b7c',
+  O: '#6f6a95',
+};
+
 function escapeHtml(s) {
   return String(s)
     .replace(/&/g, '&amp;')
@@ -10,37 +18,55 @@ function escapeHtml(s) {
     .replace(/"/g, '&quot;');
 }
 
-/**
- * Build a fixed-width, mobile-friendly long-image DOM for the full report.
- */
 export function buildExportNode(report, { sample = false } = {}) {
-  const scoreRows = (report.dimensions || [])
-    .map((d) => {
-      const pct = Math.max(0, Math.min(100, d.position * 100));
-      return `<tr>
-        <td class="ex-sn">${escapeHtml(d.name)}</td>
-        <td class="ex-snum">${d.score}<span class="ex-sden">/50</span></td>
-        <td class="ex-slv">${escapeHtml(d.level)}</td>
-        <td class="ex-spos"><span class="ex-mini"><span class="ex-mfill" style="width:${pct.toFixed(1)}%"></span><span class="ex-mmid"></span></span></td>
-      </tr>`;
+  const sampleNote = sample ? ' · 示例' : '';
+  const topHint = (report.keywordFactors || [])
+    .slice(0, 2)
+    .map((f) => `${f.name}${f.high ? '偏高' : '偏低'}`)
+    .join('、');
+
+  const guide = (report.guideModules || [])
+    .map(
+      (m) => `<div class="ex-guide tone-${escapeHtml(m.tone || 'mint')}"><b>${escapeHtml(m.title)}</b><span>${escapeHtml(m.blurb)}</span></div>`,
+    )
+    .join('');
+
+  const circ = 2 * Math.PI * 54;
+  const seg = circ * (58 / 360);
+  const arcs = (report.dimensions || [])
+    .map((d, i) => {
+      const color = DIM_COLORS[d.id] || '#6b6560';
+      const rot = -90 + i * 72;
+      const op = (0.4 + Math.abs(d.position - 0.5) * 1.15).toFixed(2);
+      return `<circle cx="80" cy="80" r="54" fill="none" stroke="${color}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${seg.toFixed(1)} ${circ.toFixed(1)}" transform="rotate(${rot} 80 80)" opacity="${op}"></circle>`;
     })
     .join('');
 
-  const dims = report.dimensions
+  const dash = (report.dimensions || [])
     .map((d) => {
+      const color = DIM_COLORS[d.id] || '#6b6560';
+      const pct = Math.max(0, Math.min(100, d.position * 100));
+      return `<div class="ex-dash"><span class="ex-dn">${escapeHtml(d.name)}</span><span class="ex-ds" style="color:${color}">${d.score}<i>/50</i></span><span class="ex-dl">${escapeHtml(d.level)}</span><span class="ex-db"><i style="width:${pct.toFixed(1)}%;background:${color}"></i></span></div>`;
+    })
+    .join('');
+
+  const portrait = (side) => {
+    if (!side) return '';
+    const rows = (side.rows || [])
+      .map(
+        (row) => `<div class="ex-pr"><span class="ex-pl">${escapeHtml(row.label)}</span><span class="ex-pv">${escapeHtml(row.value)}</span></div>`,
+      )
+      .join('');
+    return `<div class="ex-pc"><div class="ex-ph"><span class="ex-ptag">${escapeHtml(side.tag || '')}</span><b>${escapeHtml(side.title || '')}</b></div>${rows}</div>`;
+  };
+
+  const dims = (report.dimensions || [])
+    .map((d) => {
+      const color = DIM_COLORS[d.id] || '#6b6560';
       const pct = Math.max(0, Math.min(100, d.position * 100));
       return `<div class="ex-dim">
-        <div class="ex-dim-head">
-          <span class="ex-bar-name">${escapeHtml(d.name)}</span>
-          <span class="ex-scoreblock">
-            <span class="ex-score">${d.score}</span>
-            <span class="ex-score-meta"><span class="ex-denom">/ 50</span><span class="ex-level">${escapeHtml(d.level)}</span></span>
-          </span>
-        </div>
-        <div class="ex-track">
-          <div class="ex-fill" style="width:${pct.toFixed(1)}%"></div>
-          <div class="ex-mid"></div>
-        </div>
+        <div class="ex-dim-h"><b>${escapeHtml(d.name)}</b><span style="color:${color}">${d.score}<i>/50 · ${escapeHtml(d.level)}</i></span></div>
+        <div class="ex-track"><div class="ex-fill" style="width:${pct.toFixed(1)}%;background:${color}"></div><div class="ex-mid"></div></div>
         <p class="ex-label">在关系里通常意味着什么</p>
         <p class="ex-p">${escapeHtml(d.meaning)}</p>
         <p class="ex-label">可能的优势</p>
@@ -52,17 +78,10 @@ export function buildExportNode(report, { sample = false } = {}) {
     })
     .join('');
 
-  const combo = (report.combo?.paragraphs || [])
-    .map((p) => `<p class="ex-p">${escapeHtml(p)}</p>`)
-    .join('');
-
   const block = (section) =>
     (section?.paragraphs || [])
       .map(
-        (p) => `<div class="ex-sub">
-        ${p.title ? `<p class="ex-sub-t">${escapeHtml(p.title)}</p>` : ''}
-        <p class="ex-p">${escapeHtml(p.text)}</p>
-      </div>`,
+        (p) => `<div class="ex-sub">${p.title ? `<p class="ex-sub-t">${escapeHtml(p.title)}</p>` : ''}<p class="ex-p">${escapeHtml(p.text)}</p></div>`,
       )
       .join('');
 
@@ -71,98 +90,85 @@ export function buildExportNode(report, { sample = false } = {}) {
       const steps = (s.steps || []).map((st) => `<li>${escapeHtml(st)}</li>`).join('');
       const mark = s.firstTry ? `<span class="ex-mark">可以先试的一步</span>` : '';
       const alt = s.alt ? `<p class="ex-alt">${escapeHtml(s.alt)}</p>` : '';
-      return `<div class="ex-tip">
-        <div class="ex-tip-h">
-          <span class="ex-tip-n">${String(i + 1).padStart(2, '0')}</span>
-          <span class="ex-tip-title">${escapeHtml(s.title)}</span>
-          ${mark}
-        </div>
-        <p class="ex-label">为何适合你</p>
-        <p class="ex-p">${escapeHtml(s.why)}</p>
-        <p class="ex-label">可以怎么做</p>
-        <ol class="ex-steps">${steps}</ol>
-        ${alt}
-      </div>`;
+      return `<div class="ex-tip"><div class="ex-tip-h"><span>${String(i + 1).padStart(2, '0')}</span><b>${escapeHtml(s.title)}</b>${mark}</div><p class="ex-label">为何适合你</p><p class="ex-p">${escapeHtml(s.why)}</p><p class="ex-label">可以怎么做</p><ol class="ex-steps">${steps}</ol>${alt}</div>`;
     })
     .join('');
 
-  const how = (report.howToRead || [])
-    .map((p) => `<li>${escapeHtml(p)}</li>`)
-    .join('');
-
+  const how = (report.howToRead || []).map((p) => `<li>${escapeHtml(p)}</li>`).join('');
   const brief = report.contextBrief || {};
-  const metaRows = [
-    ['感情状态', brief.status],
-    ['这次对照', brief.focus],
-    ['此刻卡点', brief.stuck],
-  ]
-    .filter(([, v]) => v)
-    .map(
-      ([k, v]) =>
-        `<div class="ex-meta-row"><span class="ex-meta-k">${k}</span><span class="ex-meta-v">${escapeHtml(v)}</span></div>`,
-    )
-    .join('');
-
-  const sec = (num, title, body) => `
-    <div class="ex-sec">
-      <h2 class="ex-h2"><span class="ex-sec-n">${num}</span><span>${title}</span></h2>
-      ${body}
-    </div>`;
-
-  const sampleNote = sample ? ' · 示例' : '';
+  const portraits = report.portraits || {};
 
   const wrap = document.createElement('div');
   wrap.className = 'report-export-root';
   wrap.setAttribute('aria-hidden', 'true');
   wrap.innerHTML = `
     <div class="report-export-card">
-      <div class="ex-letterhead">
-        <span class="ex-brand">关系五维</span>
-        <span class="ex-running-meta">完整报告 · ${escapeHtml(report.generatedAt || '')}${sampleNote}</span>
+      <div class="ex-page">
+        <div class="ex-chip">1/4 · 这份报告看什么</div>
+        <h1 class="ex-h1">六块内容，把相处模式说清楚</h1>
+        <p class="ex-sub">覆盖靠近、冲突、节奏与可试用的小行动 · 不作诊断</p>
+        <div class="ex-guide-grid">${guide}</div>
+        <div class="ex-tipbox"><b>可以先盯这里</b><span>${topHint ? `这次更偏离中点的是「${escapeHtml(topHint)}」。` : '下一屏先看五维位置。'}</span></div>
       </div>
-      <div class="ex-rule"></div>
-      <h1 class="ex-keyword">${escapeHtml(report.keyword)}</h1>
-      <p class="ex-lead">${escapeHtml(report.keywordExplain || '')}</p>
-      ${metaRows ? `<div class="ex-meta">${metaRows}</div>` : ''}
 
-      ${report.overview?.points?.length ? `<div class="ex-overview"><p class="ex-overview-t">${escapeHtml(report.overview.title || '这次报告建议你先抓住的三点')}</p><ol>${report.overview.points.map((p) => `<li>${escapeHtml(p)}</li>`).join('')}</ol></div>` : ''}
-
-      <div class="ex-score-summary">
-        <div class="ex-score-head">
-          <span class="ex-score-title">五维分数总表</span>
+      <div class="ex-page">
+        <div class="ex-chip">2/4 · 总览</div>
+        <h1 class="ex-h1 center">${escapeHtml(report.keyword)}</h1>
+        <p class="ex-sub center">${escapeHtml(report.keywordLead || '')}</p>
+        <div class="ex-radar">
+          <svg viewBox="0 0 160 160" width="160" height="160">
+            <circle cx="80" cy="80" r="62" fill="none" stroke="#ebe6df" stroke-width="9"></circle>
+            ${arcs}
+            <circle cx="80" cy="80" r="42" fill="#fff"></circle>
+            <text x="80" y="78" text-anchor="middle" fill="#1a1816" font-size="12" font-weight="700">${escapeHtml((report.keyword || '').slice(0, 6))}</text>
+            <text x="80" y="94" text-anchor="middle" fill="#8a847c" font-size="9">五维轮廓</text>
+          </svg>
+          <p class="ex-radar-note">环上五段表示各维相对中点的位置 · 不是把五维加成一个总分</p>
         </div>
-        <table class="ex-score-table">
-          <thead><tr><th>维度</th><th>分数</th><th>等级</th><th>位置</th></tr></thead>
-          <tbody>${scoreRows}</tbody>
-        </table>
+        <div class="ex-dash-grid">${dash}</div>
       </div>
 
-      ${sec('01', '如何阅读这份报告', `<ul class="ex-how">${how}</ul>`)}
-      ${sec('02', '五维分数与关系含义', `<div class="ex-dims">${dims}</div>`)}
-      ${sec('03', escapeHtml(report.combo?.title || '突出组合解读'), combo)}
-      ${sec('04', escapeHtml(report.closeness?.title || '靠近与后退'), block(report.closeness))}
-      ${sec('05', escapeHtml(report.conflict?.title || '吵架或冲突时'), block(report.conflict))}
-      ${sec('06', escapeHtml(report.commitment?.title || '承诺与节奏'), block(report.commitment))}
-      ${sec(
-        '07',
-        escapeHtml(report.otherView?.title || '和你相处的人可能会感受到什么'),
-        block(report.otherView),
-      )}
-      ${sec(
-        '08',
-        '针对这次卡点的建议',
-        `<p class="ex-hint">卡点：${escapeHtml(report.stuckLabel || '')}${report.noPartner ? ' · 写给你自己的模式' : ''}</p>${tips}${
-          report.weekSignals?.items?.length
-            ? `<div class="ex-week"><p class="ex-label">${escapeHtml(report.weekSignals.title || '本周可以先观察的信号')}</p><ul>${report.weekSignals.items.map((it) => `<li>${escapeHtml(it)}</li>`).join('')}</ul></div>`
-            : ''
-        }`,
-      )}
-      ${sec('09', escapeHtml(report.closing?.title || '收束'), block(report.closing))}
+      <div class="ex-page">
+        <div class="ex-chip">3/4 · 双画像</div>
+        <h1 class="ex-h1 center">${escapeHtml(portraits.title || '你的关系双画像')}</h1>
+        <div class="ex-portraits">${portrait(portraits.left)}${portrait(portraits.right)}</div>
+      </div>
 
-      <div class="ex-sec ex-foot">
-        <h2 class="ex-h2"><span class="ex-sec-n">10</span><span>方法与声明</span></h2>
-        <p>${escapeHtml(report.disclaimer?.ipip || '')}</p>
-        <p class="ex-local">${escapeHtml(report.disclaimer?.local || '作答仅存于本机 · 关系五维')}</p>
+      <div class="ex-page">
+        <div class="ex-chip">4/4 · 完整解读${sampleNote}</div>
+        <h1 class="ex-h1">${escapeHtml(report.keyword)}</h1>
+        <p class="ex-p">${escapeHtml(report.keywordExplain || '')}</p>
+        <div class="ex-meta">
+          ${brief.status ? `<div><span>感情状态</span><b>${escapeHtml(brief.status)}</b></div>` : ''}
+          ${brief.focus ? `<div><span>这次对照</span><b>${escapeHtml(brief.focus)}</b></div>` : ''}
+          ${brief.stuck ? `<div><span>此刻卡点</span><b>${escapeHtml(brief.stuck)}</b></div>` : ''}
+        </div>
+        ${report.overview?.points?.length ? `<h2 class="ex-h2">${escapeHtml(report.overview.title || '先抓住的三点')}</h2><ol class="ex-how">${report.overview.points.map((p) => `<li>${escapeHtml(p)}</li>`).join('')}</ol>` : ''}
+        <h2 class="ex-h2">如何阅读这份报告</h2>
+        <ul class="ex-how">${how}</ul>
+        <h2 class="ex-h2">五维分数与关系含义</h2>
+        ${dims}
+        <h2 class="ex-h2">${escapeHtml(report.combo?.title || '突出组合')}</h2>
+        ${(report.combo?.paragraphs || []).map((p) => `<p class="ex-p">${escapeHtml(p)}</p>`).join('')}
+        <h2 class="ex-h2">${escapeHtml(report.closeness?.title || '靠近与后退')}</h2>
+        ${block(report.closeness)}
+        <h2 class="ex-h2">${escapeHtml(report.conflict?.title || '冲突')}</h2>
+        ${block(report.conflict)}
+        <h2 class="ex-h2">${escapeHtml(report.commitment?.title || '承诺与节奏')}</h2>
+        ${block(report.commitment)}
+        <h2 class="ex-h2">${escapeHtml(report.otherView?.title || '对方视角')}</h2>
+        ${block(report.otherView)}
+        <h2 class="ex-h2">针对这次卡点的建议</h2>
+        <p class="ex-hint">卡点：${escapeHtml(report.stuckLabel || '')}${report.noPartner ? ' · 写给你自己的模式' : ''}</p>
+        ${tips}
+        ${report.weekSignals?.items?.length ? `<p class="ex-label">${escapeHtml(report.weekSignals.title || '本周观察信号')}</p><ul class="ex-how">${report.weekSignals.items.map((it) => `<li>${escapeHtml(it)}</li>`).join('')}</ul>` : ''}
+        <h2 class="ex-h2">${escapeHtml(report.closing?.title || '收束')}</h2>
+        ${block(report.closing)}
+        <div class="ex-foot">
+          <p class="ex-foot-t">方法与声明</p>
+          <p>${escapeHtml(report.disclaimer?.ipip || '')}</p>
+          <p class="ex-local">${escapeHtml(report.disclaimer?.local || '作答仅存于本机 · 关系五维')}</p>
+        </div>
       </div>
     </div>
   `;
@@ -173,329 +179,105 @@ function injectExportStyles(host) {
   const style = document.createElement('style');
   style.textContent = `
     .report-export-root {
-      position: fixed;
-      left: -10000px;
-      top: 0;
-      width: ${EXPORT_WIDTH}px;
-      z-index: -1;
-      pointer-events: none;
-      background: #e8e6e2;
+      position: fixed; left: -10000px; top: 0; width: ${EXPORT_WIDTH}px; z-index: -1;
+      pointer-events: none; background: #f3f1ec;
       font-family: "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
-      color: #1a1816;
-      line-height: 1.7;
-      -webkit-font-smoothing: antialiased;
+      color: #1a1816; line-height: 1.65; -webkit-font-smoothing: antialiased;
     }
-    .report-export-card {
-      width: ${EXPORT_WIDTH}px;
-      box-sizing: border-box;
-      padding: 28px 22px 32px;
-      background: #fffcf7;
-      border: 1px solid #d9d4cc;
+    .report-export-card { width: ${EXPORT_WIDTH}px; box-sizing: border-box; padding: 12px; background: #f3f1ec; }
+    .ex-page {
+      background: #fff; border-radius: 18px; padding: 20px 16px 22px; margin-bottom: 12px;
+      border: 1px solid #ebe6df;
     }
-    .ex-letterhead {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 8px;
-      margin-bottom: 8px;
+    .ex-chip {
+      display: inline-block; font-size: 11px; font-weight: 700; color: #5f8f74;
+      background: #eaf3ee; border-radius: 999px; padding: 4px 9px; margin-bottom: 10px;
     }
-    .ex-brand {
-      font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
-      font-weight: 600;
-      font-size: 13px;
-      letter-spacing: 0.2em;
-      color: #1a1816;
+    .ex-h1 { margin: 0 0 8px; font-size: 20px; font-weight: 750; line-height: 1.35; }
+    .ex-h1.center { text-align: center; }
+    .ex-sub { margin: 0 0 12px; font-size: 12.5px; color: #6b6560; line-height: 1.6; }
+    .ex-sub.center { text-align: center; }
+    .ex-guide-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .ex-guide { border-radius: 12px; padding: 10px; min-height: 78px; }
+    .ex-guide b { display: block; font-size: 13px; margin-bottom: 4px; }
+    .ex-guide span { font-size: 11px; color: #5a5550; line-height: 1.45; }
+    .tone-rose { background: #f8ecee; } .tone-mint { background: #eaf3ee; }
+    .tone-sky { background: #eaf1f7; } .tone-sand { background: #f4eee6; }
+    .tone-lilac { background: #efedf6; } .tone-peach { background: #f7efe7; }
+    .ex-tipbox { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: #eef3f0; }
+    .ex-tipbox b { display: block; font-size: 12px; color: #2f5d50; margin-bottom: 2px; }
+    .ex-tipbox span { font-size: 11.5px; color: #4a4540; line-height: 1.5; }
+    .ex-radar { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 6px 0 12px; }
+    .ex-radar-note { margin: 0; font-size: 10.5px; color: #8a847c; text-align: center; }
+    .ex-dash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .ex-dash { background: #faf8f5; border-radius: 12px; padding: 10px; border: 1px solid #f0ebe3; }
+    .ex-dn { display: block; font-size: 11px; color: #6b6560; margin-bottom: 2px; }
+    .ex-ds { display: block; font-size: 22px; font-weight: 750; font-variant-numeric: tabular-nums; line-height: 1.1; }
+    .ex-ds i { font-style: normal; font-size: 11px; font-weight: 500; color: #9a948c; margin-left: 1px; }
+    .ex-dl { display: block; font-size: 10px; color: #8a847c; margin: 2px 0 6px; }
+    .ex-db { display: block; height: 4px; background: #ebe6df; border-radius: 999px; overflow: hidden; }
+    .ex-db i { display: block; height: 100%; border-radius: inherit; }
+    .ex-portraits { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+    .ex-pc { border: 1px solid #ebe6df; border-radius: 14px; padding: 12px 12px 6px; }
+    .ex-ph { margin-bottom: 6px; padding-bottom: 8px; border-bottom: 1px solid #f0ebe3; }
+    .ex-ptag {
+      display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 0.05em;
+      color: #5f8f74; background: #eaf3ee; border-radius: 999px; padding: 2px 7px; margin-bottom: 4px;
     }
-    .ex-running-meta {
-      font-size: 11px;
-      color: #6b6560;
+    .ex-pc:nth-child(2) .ex-ptag { color: #9a6b7c; background: #f6eef1; }
+    .ex-ph b { display: block; font-size: 14px; }
+    .ex-pr { padding: 8px 0; border-bottom: 1px solid #f3efe9; }
+    .ex-pr:last-child { border-bottom: none; }
+    .ex-pl { display: block; font-size: 10px; color: #8a847c; margin-bottom: 2px; }
+    .ex-pv { display: block; font-size: 13px; font-weight: 650; line-height: 1.4; }
+    .ex-meta { margin: 0 0 10px; }
+    .ex-meta div {
+      display: grid; grid-template-columns: 4.8em 1fr; gap: 6px; padding: 7px 8px;
+      background: #faf8f5; border-radius: 8px; margin-bottom: 6px; font-size: 12px;
     }
-    .ex-rule {
-      border-top: 1px solid #1a1816;
-      border-bottom: 1px solid #1a1816;
-      padding-bottom: 2px;
-      margin: 0 0 16px;
-      height: 0;
-    }
-    .ex-keyword {
-      margin: 0 0 12px;
-      font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
-      font-size: 22px;
-      line-height: 1.35;
-      font-weight: 600;
-      letter-spacing: 0.04em;
-      word-break: break-word;
-    }
-    .ex-lead {
-      margin: 0 0 14px;
-      font-size: 13px;
-      line-height: 1.8;
-      color: #2c2926;
-    }
-    .ex-meta {
-      border-top: 1px solid #d9d4cc;
-      margin-bottom: 14px;
-    }
-    .ex-meta-row {
-      display: grid;
-      grid-template-columns: 4.8em 1fr;
-      gap: 6px 12px;
-      padding: 7px 0;
-      border-bottom: 1px solid #d9d4cc;
-      font-size: 12px;
-    }
-    .ex-meta-k {
-      font-size: 11px;
-      letter-spacing: 0.06em;
-      color: #6b6560;
-    }
-    .ex-meta-v { color: #1a1816; line-height: 1.55; }
-    .ex-overview { margin: 0 0 14px; padding-bottom: 12px; border-bottom: 1px solid #d9d4cc; }
-    .ex-overview-t {
-      margin: 0 0 6px;
-      font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
-      font-size: 13px;
-      font-weight: 600;
-      letter-spacing: 0.06em;
-    }
-    .ex-overview ol { margin: 0; padding-left: 1.15rem; font-size: 12.5px; line-height: 1.7; }
-    .ex-overview li { margin: 4px 0; }
-    .ex-alt { margin: 6px 0 0; font-size: 11.5px; color: #6b6560; line-height: 1.55; }
-    .ex-week { margin-top: 12px; }
-    .ex-week ul { margin: 4px 0 0; padding-left: 1.1rem; font-size: 12px; line-height: 1.6; color: #1a1816; }
-
-    .ex-score-summary { margin: 0 0 4px; }
-    .ex-score-head { margin-bottom: 8px; }
-    .ex-score-title {
-      font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
-      font-size: 13px;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-    }
-    .ex-score-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 12px;
-    }
-    .ex-score-table th, .ex-score-table td {
-      padding: 6px 4px;
-      border-bottom: 1px solid #d9d4cc;
-      vertical-align: middle;
-    }
-    .ex-score-table thead th {
-      font-size: 10px;
-      font-weight: 500;
-      letter-spacing: 0.08em;
-      color: #6b6560;
-      text-align: left;
-      border-top: 1px solid #1a1816;
-      border-bottom: 1px solid #1a1816;
-    }
-    .ex-score-table th:nth-child(2), .ex-score-table td:nth-child(2) {
-      text-align: right;
-      width: 3.8em;
-      font-variant-numeric: tabular-nums;
-    }
-    .ex-score-table th:nth-child(3), .ex-score-table td:nth-child(3) {
-      text-align: center;
-      width: 2.8em;
-    }
-    .ex-score-table th:nth-child(4), .ex-score-table td:nth-child(4) { width: 26%; }
-    .ex-snum { font-weight: 600; font-variant-numeric: tabular-nums; }
-    .ex-sden { font-size: 10px; font-weight: 400; color: #6b6560; }
-    .ex-mini {
-      position: relative;
-      display: block;
-      height: 3px;
-      background: #ebe6df;
-      overflow: hidden;
-    }
-    .ex-mfill { display: block; height: 100%; background: #2f5d50; }
-    .ex-mmid {
-      position: absolute;
-      left: 50%;
-      top: -2px;
-      bottom: -2px;
-      width: 1px;
-      background: rgba(0,0,0,0.28);
-    }
-    .ex-sec {
-      margin-top: 18px;
-      padding-top: 12px;
-      border-top: 1px solid #d9d4cc;
-    }
+    .ex-meta span { color: #8a847c; font-size: 11px; }
+    .ex-meta b { font-weight: 600; }
     .ex-h2 {
-      display: flex;
-      align-items: baseline;
-      gap: 8px;
-      margin: 0 0 8px;
-      font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
-      font-size: 14px;
-      font-weight: 600;
-      color: #1a1816;
+      margin: 16px 0 8px; font-size: 14px; font-weight: 700; padding-top: 10px;
+      border-top: 1px solid #ebe6df;
     }
-    .ex-sec-n {
-      flex: none;
-      font-family: "PingFang SC", "Noto Sans SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
-      font-size: 11px;
-      font-weight: 500;
-      letter-spacing: 0.06em;
-      color: #5a5550;
-      font-variant-numeric: tabular-nums;
-    }
-    .ex-p { margin: 0 0 8px; font-size: 12.5px; color: #1a1816; line-height: 1.7; }
-    .ex-hint {
-      margin: 0 0 10px;
-      font-size: 11.5px;
-      color: #6b6560;
-      line-height: 1.55;
-    }
-    .ex-label {
-      margin: 8px 0 2px;
-      font-size: 10px;
-      font-weight: 500;
-      letter-spacing: 0.1em;
-      color: #8a847c;
-    }
-    .ex-how {
-      margin: 0;
-      padding-left: 1.1rem;
-      font-size: 12px;
-      color: #1a1816;
-      line-height: 1.65;
-    }
+    .ex-p { margin: 0 0 8px; font-size: 12.5px; line-height: 1.7; color: #2c2926; }
+    .ex-hint { margin: 0 0 8px; font-size: 11.5px; color: #6b6560; }
+    .ex-label { margin: 8px 0 2px; font-size: 10px; font-weight: 600; letter-spacing: 0.08em; color: #8a847c; }
+    .ex-how { margin: 0 0 6px; padding-left: 1.1rem; font-size: 12px; line-height: 1.6; }
     .ex-how li { margin: 4px 0; }
-    .ex-dims { display: flex; flex-direction: column; gap: 0; }
-    .ex-dim {
-      padding: 12px 0 10px;
-      border-top: 1px solid #d9d4cc;
-    }
-    .ex-dim:first-child { border-top-color: #1a1816; }
-    .ex-dim-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 8px;
-      margin-bottom: 6px;
-    }
-    .ex-bar-name {
-      font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
-      font-weight: 600;
-      font-size: 13px;
-      letter-spacing: 0.03em;
-    }
-    .ex-scoreblock {
-      display: flex;
-      align-items: baseline;
-      gap: 4px;
-      flex: none;
-    }
-    .ex-score {
-      font-size: 20px;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-      line-height: 1;
-      letter-spacing: -0.02em;
-    }
-    .ex-score-meta {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 0;
-    }
-    .ex-denom { font-size: 10px; color: #6b6560; }
-    .ex-level { font-size: 10px; color: #5a5550; letter-spacing: 0.04em; }
-    .ex-track {
-      position: relative;
-      height: 3px;
-      background: #ebe6df;
-      overflow: hidden;
-      margin-bottom: 4px;
-    }
-    .ex-fill { height: 100%; background: #2f5d50; }
-    .ex-mid {
-      position: absolute;
-      left: 50%;
-      top: 0;
-      bottom: 0;
-      width: 1px;
-      background: rgba(0,0,0,0.28);
-    }
+    .ex-dim { padding: 10px 0; border-top: 1px solid #f0ebe3; }
+    .ex-dim-h { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 5px; font-size: 13px; }
+    .ex-dim-h i { font-style: normal; font-size: 11px; font-weight: 500; color: #8a847c; }
+    .ex-track { position: relative; height: 4px; background: #ebe6df; border-radius: 999px; overflow: hidden; margin-bottom: 4px; }
+    .ex-fill { height: 100%; border-radius: inherit; }
+    .ex-mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: rgba(0,0,0,0.22); }
     .ex-sub { margin-bottom: 10px; }
-    .ex-sub-t {
-      margin: 0 0 2px;
-      font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
-      font-size: 12.5px;
-      font-weight: 600;
-      color: #1a1816;
-    }
-    .ex-tip { margin: 0 0 14px; padding: 0; }
-    .ex-tip-h {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      gap: 6px 8px;
-      margin-bottom: 4px;
-    }
-    .ex-tip-n {
-      flex: none;
-      font-size: 11px;
-      font-weight: 500;
-      color: #5a5550;
-      font-variant-numeric: tabular-nums;
-    }
-    .ex-tip-title {
-      font-family: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif;
-      font-weight: 600;
-      font-size: 13px;
-      flex: 1;
-      line-height: 1.4;
-    }
-    .ex-mark {
-      font-size: 10px;
-      font-weight: 500;
-      letter-spacing: 0.06em;
-      color: #2f5d50;
-      border-bottom: 1px solid rgba(47,93,80,0.35);
-    }
-    .ex-steps {
-      margin: 4px 0 0;
-      padding-left: 1.15rem;
-      font-size: 12px;
-      color: #1a1816;
-      line-height: 1.6;
-    }
-    .ex-steps li { margin: 3px 0; }
-    .ex-foot {
-      font-size: 11px;
-      color: #6b6560;
-      line-height: 1.6;
-    }
-    .ex-foot p { margin: 0 0 8px; font-size: 11px; color: #6b6560; }
-    .ex-local {
-      margin-top: 10px !important;
-      padding-top: 8px;
-      border-top: 1px solid #d9d4cc;
-      color: #6b6560 !important;
-    }
+    .ex-sub-t { margin: 0 0 2px; font-size: 12.5px; font-weight: 700; }
+    .ex-tip { margin: 0 0 12px; padding: 10px; background: #faf8f5; border-radius: 12px; border: 1px solid #f0ebe3; }
+    .ex-tip-h { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: baseline; margin-bottom: 4px; }
+    .ex-tip-h span { font-size: 11px; font-weight: 700; color: #5f8f74; }
+    .ex-tip-h b { font-size: 13px; flex: 1; }
+    .ex-mark { font-size: 10px; font-weight: 700; color: #5f8f74; }
+    .ex-steps { margin: 4px 0 0; padding-left: 1.1rem; font-size: 12px; line-height: 1.55; }
+    .ex-alt { margin: 6px 0 0; font-size: 11px; color: #6b6560; line-height: 1.5; }
+    .ex-foot { margin-top: 14px; padding-top: 10px; border-top: 1px solid #ebe6df; font-size: 11px; color: #6b6560; line-height: 1.55; }
+    .ex-foot-t { font-weight: 700; color: #1a1816; margin: 0 0 6px; font-size: 12px; }
+    .ex-foot p { margin: 0 0 8px; }
+    .ex-local { padding-top: 8px; border-top: 1px solid #ebe6df; }
   `;
   host.appendChild(style);
 }
 
-/**
- * Capture the report as a PNG and trigger download.
- */
 export async function downloadReportImage(report, { sample = false } = {}) {
   const host = buildExportNode(report, { sample });
   injectExportStyles(host);
   document.body.appendChild(host);
-
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-
   const card = host.querySelector('.report-export-card');
   try {
     const canvas = await html2canvas(card, {
-      backgroundColor: '#fffcf7',
+      backgroundColor: '#f3f1ec',
       scale: 2,
       width: EXPORT_WIDTH,
       windowWidth: EXPORT_WIDTH,
@@ -511,16 +293,13 @@ export async function downloadReportImage(report, { sample = false } = {}) {
         }
       },
     });
-
     const blob = await new Promise((resolve, reject) => {
       canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/png');
     });
-
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    const stamp = new Date().toISOString().slice(0, 10);
     a.href = url;
-    a.download = `关系五维-完整报告-${stamp}.png`;
+    a.download = `关系五维-完整报告-${new Date().toISOString().slice(0, 10)}.png`;
     a.rel = 'noopener';
     document.body.appendChild(a);
     a.click();

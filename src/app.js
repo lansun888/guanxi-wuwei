@@ -15,6 +15,7 @@ const state = {
   report: null,
   sample: false,
   exporting: false,
+  reportPage: 0,
 };
 
 function el(html) {
@@ -204,95 +205,16 @@ function renderIpip() {
 
 function renderReport() {
   const r = state.report;
-  const tocItems = [
-    ['sec-read', '阅读说明'],
-    ['sec-dims', '五维详解'],
-    ['sec-combo', '突出组合'],
-    ['sec-close', '靠近与后退'],
-    ['sec-conflict', '冲突'],
-    ['sec-commit', '承诺与节奏'],
-    ['sec-other', '对方视角'],
-    ['sec-tips', '建议'],
-    ['sec-closeout', '收束'],
-    ['sec-method', '方法与声明'],
-  ];
-  const toc = `
-    <nav class="report-toc" aria-label="报告目录">
-      <p class="report-toc-title">目录</p>
-      <ol class="report-toc-list">
-        ${tocItems
-          .map(
-            ([id, label], i) =>
-              `<li><a class="toc-link" href="#${id}"><span class="toc-n">${String(i + 1).padStart(2, '0')}</span><span class="toc-dots" aria-hidden="true"></span><span class="toc-label">${label}</span></a></li>`,
-          )
-          .join('')}
-      </ol>
-    </nav>`;
-
-  const scoreRows = (r.dimensions || [])
-    .map((d) => {
-      const pct = (d.position * 100).toFixed(1);
-      return `<tr>
-        <td class="score-name">${escapeHtml(d.name)}</td>
-        <td class="score-num">${d.score}<span class="score-denom">/50</span></td>
-        <td class="score-level">${escapeHtml(d.level)}</td>
-        <td class="score-pos" aria-label="量表位置">
-          <span class="mini-track"><span class="mini-fill" style="width:${pct}%"></span><span class="mini-mid"></span></span>
-        </td>
-      </tr>`;
-    })
-    .join('');
-
-  const scoreTable = `
-    <section class="score-summary" aria-label="五维分数总表">
-      <div class="score-summary-head">
-        <h2 class="score-summary-title">五维分数总表</h2>
-        <p class="score-summary-note">分数范围 10–50，中点 30；位置条表示本量表位置，不是常模百分位。</p>
-      </div>
-      <table class="score-table">
-        <thead>
-          <tr>
-            <th scope="col">维度</th>
-            <th scope="col">分数</th>
-            <th scope="col">等级</th>
-            <th scope="col">位置</th>
-          </tr>
-        </thead>
-        <tbody>${scoreRows}</tbody>
-      </table>
-    </section>`;
-
-  const dims = r.dimensions
-    .map((d) => {
-      const pct = (d.position * 100).toFixed(1);
-      return `<article class="dim-block">
-        <header class="dim-head">
-          <h3 class="dim-name">${escapeHtml(d.name)}</h3>
-          <div class="dim-scoreblock" aria-label="分数 ${d.score} 分，共 50 分，${escapeHtml(d.level)}">
-            <span class="dim-score">${d.score}</span>
-            <span class="dim-score-meta"><span class="dim-denom">/ 50</span><span class="dim-level">${escapeHtml(d.level)}</span></span>
-          </div>
-        </header>
-        <div class="bar-track" aria-hidden="true">
-          <div class="bar-fill" style="width:${pct}%"></div>
-          <div class="bar-mid" title="量表中点 30"></div>
-        </div>
-        <p class="dim-label">在关系里通常意味着什么</p>
-        <p class="dim-meaning">${escapeHtml(d.meaning)}</p>
-        <div class="dim-split">
-          <div>
-            <p class="dim-label">可能的优势</p>
-            <p class="dim-note">${escapeHtml(d.strength)}</p>
-          </div>
-          <div>
-            <p class="dim-label">需要留意</p>
-            <p class="dim-note">${escapeHtml(d.watch)}</p>
-          </div>
-        </div>
-        ${d.scene ? `<p class="dim-label">在相处里的具体样子</p><p class="dim-scene">${escapeHtml(d.scene)}</p>` : ''}
-      </article>`;
-    })
-    .join('');
+  const page = Math.max(0, Math.min(3, state.reportPage || 0));
+  const exportLabel = state.exporting ? '正在生成图片…' : '保存报告图';
+  const sampleNote = state.sample ? ' · 示例' : '';
+  const dimColors = {
+    E: '#5b7c99',
+    A: '#5f8f74',
+    C: '#8a7355',
+    ES: '#9a6b7c',
+    O: '#6f6a95',
+  };
 
   const sectionParas = (section) =>
     (section.paragraphs || [])
@@ -311,13 +233,9 @@ function renderReport() {
   const tips = (r.suggestions || [])
     .map((s, i) => {
       const steps = (s.steps || []).map((st) => `<li>${escapeHtml(st)}</li>`).join('');
-      const mark = s.firstTry
-        ? `<span class="tip-mark">可以先试的一步</span>`
-        : '';
-      const alt = s.alt
-        ? `<p class="tip-alt">${escapeHtml(s.alt)}</p>`
-        : '';
-      return `<article class="tip-item">
+      const mark = s.firstTry ? `<span class="tip-mark">可以先试的一步</span>` : '';
+      const alt = s.alt ? `<p class="tip-alt">${escapeHtml(s.alt)}</p>` : '';
+      return `<article class="tip-card-ui">
         <header class="tip-head">
           <span class="tip-n">${String(i + 1).padStart(2, '0')}</span>
           <h3 class="tip-title">${escapeHtml(s.title)}</h3>
@@ -332,27 +250,186 @@ function renderReport() {
     .join('');
 
   const how = (r.howToRead || []).map((p) => `<li>${escapeHtml(p)}</li>`).join('');
-  const exportLabel = state.exporting ? '正在生成图片…' : '保存报告图';
-  const sampleNote = state.sample ? ' · 示例' : '';
 
-  const brief = r.contextBrief || {};
-  const metaRows = [
-    ['感情状态', brief.status],
-    ['这次对照', brief.focus],
-    ['此刻卡点', brief.stuck],
-  ]
-    .filter(([, v]) => v)
+  const guideCards = (r.guideModules || [])
     .map(
-      ([k, v]) =>
-        `<div class="report-meta-row"><dt>${k}</dt><dd>${escapeHtml(v)}</dd></div>`,
+      (m) => `<article class="guide-card tone-${escapeHtml(m.tone || 'mint')}">
+      <h3>${escapeHtml(m.title)}</h3>
+      <p>${escapeHtml(m.blurb)}</p>
+    </article>`,
     )
     .join('');
-  const metaBlock = metaRows ? `<dl class="report-meta">${metaRows}</dl>` : '';
 
-  const section = (num, id, title, body) => `
-    <section class="report-section" id="${id}">
-      <h2 class="report-h2"><span class="sec-n">${num}</span><span class="sec-title">${title}</span></h2>
+  const topHint = (r.keywordFactors || [])
+    .slice(0, 2)
+    .map((f) => `${f.name}${f.high ? '偏高' : '偏低'}`)
+    .join('、');
+
+  // 五段弧：不合成总分，只表示各维相对中点的偏离强度
+  const circ = 2 * Math.PI * 60;
+  const seg = circ * (58 / 360);
+  const arcs = (r.dimensions || [])
+    .map((d, i) => {
+      const color = dimColors[d.id] || '#6b6560';
+      const rot = -90 + i * 72;
+      const op = (0.4 + Math.abs(d.position - 0.5) * 1.15).toFixed(2);
+      return `<circle cx="90" cy="90" r="60" fill="none" stroke="${color}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${seg.toFixed(1)} ${circ.toFixed(1)}" transform="rotate(${rot} 90 90)" opacity="${op}"></circle>`;
+    })
+    .join('');
+
+  const dashCards = (r.dimensions || [])
+    .map((d) => {
+      const color = dimColors[d.id] || '#6b6560';
+      const pct = (d.position * 100).toFixed(1);
+      return `<article class="dash-card">
+        <p class="dash-name">${escapeHtml(d.name)}</p>
+        <p class="dash-score" style="color:${color}">${d.score}<span class="dash-denom">/50</span></p>
+        <p class="dash-level">${escapeHtml(d.level)}</p>
+        <div class="dash-bar" aria-hidden="true"><span style="width:${pct}%;background:${color}"></span><i class="dash-mid"></i></div>
+      </article>`;
+    })
+    .join('');
+
+  const portraitCard = (side) => {
+    if (!side) return '';
+    const rows = (side.rows || [])
+      .map(
+        (row) => `<div class="portrait-row">
+        <span class="portrait-label">${escapeHtml(row.label)}</span>
+        <span class="portrait-value">${escapeHtml(row.value)}</span>
+      </div>`,
+      )
+      .join('');
+    return `<article class="portrait-card">
+      <header class="portrait-head">
+        <span class="portrait-tag">${escapeHtml(side.tag || '')}</span>
+        <h3>${escapeHtml(side.title || '')}</h3>
+      </header>
+      <div class="portrait-rows">${rows}</div>
+    </article>`;
+  };
+
+  const dimsDetail = (r.dimensions || [])
+    .map((d) => {
+      const color = dimColors[d.id] || '#6b6560';
+      const pct = (d.position * 100).toFixed(1);
+      return `<article class="detail-card dim-detail">
+        <header class="dim-head">
+          <h3 class="dim-name">${escapeHtml(d.name)}</h3>
+          <div class="dim-scoreblock">
+            <span class="dim-score" style="color:${color}">${d.score}</span>
+            <span class="dim-score-meta"><span class="dim-denom">/ 50</span><span class="dim-level">${escapeHtml(d.level)}</span></span>
+          </div>
+        </header>
+        <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${color}"></div><div class="bar-mid"></div></div>
+        <p class="dim-label">在关系里通常意味着什么</p>
+        <p class="dim-meaning">${escapeHtml(d.meaning)}</p>
+        <div class="dim-split">
+          <div><p class="dim-label">可能的优势</p><p class="dim-note">${escapeHtml(d.strength)}</p></div>
+          <div><p class="dim-label">需要留意</p><p class="dim-note">${escapeHtml(d.watch)}</p></div>
+        </div>
+        ${d.scene ? `<p class="dim-label">在相处里的具体样子</p><p class="dim-scene">${escapeHtml(d.scene)}</p>` : ''}
+      </article>`;
+    })
+    .join('');
+
+  const sectionCard = (id, title, body) => `
+    <section class="detail-card" id="${id}">
+      <h2 class="detail-h2">${title}</h2>
       ${body}
+    </section>`;
+
+  const pageGuide = `
+    <section class="report-page" data-page="0">
+      <div class="page-inner">
+        <span class="page-chip">这份报告看什么</span>
+        <h1 class="page-title">六块内容，把相处模式说清楚</h1>
+        <p class="page-sub">覆盖靠近、冲突、节奏与可试用的小行动 · 不作诊断</p>
+        <div class="guide-grid">${guideCards}</div>
+        <div class="page-tip">
+          <strong>可以先盯这里</strong>
+          <span>${topHint ? `这次更偏离中点的是「${escapeHtml(topHint)}」，总览页会先给你分数卡片。` : '下一页先看五维位置，再看双画像。'}</span>
+        </div>
+      </div>
+    </section>`;
+
+  const pageDash = `
+    <section class="report-page" data-page="1">
+      <div class="page-inner">
+        <h1 class="page-title keyword-display">${escapeHtml(r.keyword)}</h1>
+        <p class="page-sub lead-one">${escapeHtml(r.keywordLead || '')}</p>
+        <div class="radar-wrap" aria-hidden="true">
+          <svg class="radar-svg" viewBox="0 0 180 180" width="180" height="180">
+            <circle cx="90" cy="90" r="70" fill="none" stroke="#ebe6df" stroke-width="10"></circle>
+            ${arcs}
+            <circle cx="90" cy="90" r="48" fill="#fff"></circle>
+            <text x="90" y="86" text-anchor="middle" fill="#1a1816" font-size="13" font-weight="700">${escapeHtml((r.keyword || '').slice(0, 6))}</text>
+            <text x="90" y="104" text-anchor="middle" fill="#8a847c" font-size="10">五维轮廓</text>
+          </svg>
+          <p class="radar-note">环上五段表示各维相对中点的位置 · 不是把五维加成一个总分</p>
+        </div>
+        <div class="dash-grid">${dashCards}</div>
+        <p class="page-foot-note">分数范围 10–50，中点 30；位置条不是常模百分位。</p>
+      </div>
+    </section>`;
+
+  const portraits = r.portraits || {};
+  const pagePortrait = `
+    <section class="report-page" data-page="2">
+      <div class="page-inner">
+        <div class="page-title-row">
+          <span class="page-rule"></span>
+          <h1 class="page-title center">${escapeHtml(portraits.title || '你的关系双画像')}</h1>
+          <span class="page-rule"></span>
+        </div>
+        <div class="portrait-grid">
+          ${portraitCard(portraits.left)}
+          ${portraitCard(portraits.right)}
+        </div>
+      </div>
+    </section>`;
+
+  const brief = r.contextBrief || {};
+  const pageDetail = `
+    <section class="report-page report-page--scroll" data-page="3">
+      <div class="page-inner detail-flow">
+        <header class="detail-top">
+          <p class="detail-kicker">完整解读 · ${escapeHtml(r.generatedAt || '')}${sampleNote}</p>
+          <h1 class="page-title">${escapeHtml(r.keyword)}</h1>
+          <p class="detail-explain">${escapeHtml(r.keywordExplain || '')}</p>
+          <dl class="meta-pills">
+            ${brief.status ? `<div><dt>感情状态</dt><dd>${escapeHtml(brief.status)}</dd></div>` : ''}
+            ${brief.focus ? `<div><dt>这次对照</dt><dd>${escapeHtml(brief.focus)}</dd></div>` : ''}
+            ${brief.stuck ? `<div><dt>此刻卡点</dt><dd>${escapeHtml(brief.stuck)}</dd></div>` : ''}
+          </dl>
+        </header>
+
+        ${r.overview?.points?.length ? `<section class="detail-card">
+          <h2 class="detail-h2">${escapeHtml(r.overview.title || '这次报告建议你先抓住的三点')}</h2>
+          <ol class="overview-list">${r.overview.points.map((p) => `<li>${escapeHtml(p)}</li>`).join('')}</ol>
+        </section>` : ''}
+
+        ${sectionCard('sec-read', '如何阅读这份报告', `<ul class="how-read">${how}</ul>`)}
+        ${sectionCard('sec-dims', '五维分数与关系含义', `<p class="hint">条形中点对应量表 30 分。</p><div class="dim-list">${dimsDetail}</div>`)}
+        ${sectionCard('sec-combo', escapeHtml(r.combo?.title || '突出组合解读'), `<div class="prose-block">${comboParas}</div>`)}
+        ${sectionCard('sec-close', escapeHtml(r.closeness?.title || '靠近与后退'), `<div class="prose-block">${sectionParas(r.closeness || {})}</div>`)}
+        ${sectionCard('sec-conflict', escapeHtml(r.conflict?.title || '吵架或冲突时容易怎样'), `<div class="prose-block">${sectionParas(r.conflict || {})}</div>`)}
+        ${sectionCard('sec-commit', escapeHtml(r.commitment?.title || '对承诺和节奏的需求'), `<div class="prose-block">${sectionParas(r.commitment || {})}</div>`)}
+        ${sectionCard('sec-other', escapeHtml(r.otherView?.title || '和你相处的人可能会感受到什么'), `<div class="prose-block">${sectionParas(r.otherView || {})}</div>`)}
+        ${sectionCard(
+          'sec-tips',
+          '针对这次卡点的建议',
+          `<p class="hint">卡点「${escapeHtml(r.stuckLabel || '')}」· 建议偏向「${escapeHtml(r.preferLabel || '')}」${r.noPartner ? ' · 写给你自己的模式' : ''}</p>
+          <div class="tip-list">${tips}</div>
+          ${r.weekSignals?.items?.length ? `<div class="week-signals"><h3 class="week-signals-title">${escapeHtml(r.weekSignals.title || '本周可以先观察的信号')}</h3><ul>${r.weekSignals.items.map((it) => `<li>${escapeHtml(it)}</li>`).join('')}</ul></div>` : ''}`,
+        )}
+        ${sectionCard('sec-closeout', escapeHtml(r.closing?.title || '收束'), `<div class="prose-block">${sectionParas(r.closing || {})}</div>`)}
+        <section class="detail-card disclaimer" id="sec-method">
+          <h2 class="detail-h2">方法与声明</h2>
+          <p>题目来自公有领域 IPIP（<a href="https://ipip.ori.org" target="_blank" rel="noopener">https://ipip.ori.org</a>），基于大五人格模型（Goldberg, 1992）。本测试是自我探索参考，不是心理诊断，也不能预测一段关系是否成功。中文题目为产品译本，并非官方 NEO 量表。</p>
+          <p class="report-footnote">${escapeHtml(r.disclaimer?.local || '作答仅存于本机 · 关系五维完整报告')}</p>
+        </section>
+      </div>
     </section>`;
 
   return el(`<div class="report-stage">
@@ -361,97 +438,29 @@ function renderReport() {
       <button type="button" class="btn ghost" data-action="print">打印</button>
       <button type="button" class="btn ghost" data-action="restart">重新测评</button>
     </div>
-    <p class="report-toolbar-hint no-print">作答仅存于本机，不会上传。「保存报告图」在本机生成长图。</p>
+    <p class="report-toolbar-hint no-print">作答仅存于本机。可左右滑动或点页码查看 · 「保存报告图」生成本机长图。</p>
 
-    <article class="report-paper report">
-      <header class="report-header">
-        <div class="report-letterhead">
-          <span class="report-product">关系五维</span>
-          <span class="report-running-meta">完整报告 · ${escapeHtml(r.generatedAt || '')}${sampleNote}</span>
-        </div>
-        <div class="report-rule" aria-hidden="true"></div>
-        <h1 class="keyword">${escapeHtml(r.keyword)}</h1>
-        <p class="keyword-explain">${escapeHtml(r.keywordExplain || '')}</p>
-        ${metaBlock}
-      </header>
+    <div class="report-pager no-print" aria-label="报告分页">
+      <button type="button" class="pager-btn" data-action="report-prev" ${page === 0 ? 'disabled' : ''}>上一页</button>
+      <div class="pager-dots">
+        ${[0, 1, 2, 3]
+          .map(
+            (i) =>
+              `<button type="button" class="pager-dot${i === page ? ' is-on' : ''}" data-action="report-goto" data-page="${i}" aria-label="第 ${i + 1} 页">${i + 1}/4</button>`,
+          )
+          .join('')}
+      </div>
+      <button type="button" class="pager-btn" data-action="report-next" ${page === 3 ? 'disabled' : ''}>下一页</button>
+    </div>
 
-      ${r.overview?.points?.length ? `<section class="report-overview" aria-label="卷首总览">
-        <h2 class="overview-title">${escapeHtml(r.overview.title || '这次报告建议你先抓住的三点')}</h2>
-        <ol class="overview-list">
-          ${(r.overview.points || []).map((p) => `<li>${escapeHtml(p)}</li>`).join('')}
-        </ol>
-      </section>` : ''}
-
-      ${scoreTable}
-      ${toc}
-
-      ${section('01', 'sec-read', '如何阅读这份报告', `<ul class="how-read">${how}</ul>`)}
-
-      ${section(
-        '02',
-        'sec-dims',
-        '五维分数与关系含义',
-        `<p class="hint">以下按维度展开说明。条形中点对应量表 30 分。</p>
-      <div class="dim-list">${dims}</div>`,
-      )}
-
-      ${section(
-        '03',
-        'sec-combo',
-        escapeHtml(r.combo?.title || '突出组合解读'),
-        `<div class="prose-block">${comboParas}</div>`,
-      )}
-
-      ${section(
-        '04',
-        'sec-close',
-        escapeHtml(r.closeness?.title || '靠近与后退'),
-        `<div class="prose-block">${sectionParas(r.closeness || {})}</div>`,
-      )}
-
-      ${section(
-        '05',
-        'sec-conflict',
-        escapeHtml(r.conflict?.title || '吵架或冲突时容易怎样'),
-        `<div class="prose-block">${sectionParas(r.conflict || {})}</div>`,
-      )}
-
-      ${section(
-        '06',
-        'sec-commit',
-        escapeHtml(r.commitment?.title || '对承诺和节奏的需求'),
-        `<div class="prose-block">${sectionParas(r.commitment || {})}</div>`,
-      )}
-
-      ${section(
-        '07',
-        'sec-other',
-        escapeHtml(r.otherView?.title || '和你相处的人可能会感受到什么'),
-        `<div class="prose-block">${sectionParas(r.otherView || {})}</div>`,
-      )}
-
-      ${section(
-        '08',
-        'sec-tips',
-        '针对这次卡点的建议',
-        `<p class="hint">针对你选的卡点「${escapeHtml(r.stuckLabel || '')}」，并参考你希望建议偏「${escapeHtml(r.preferLabel || '')}」的方向。${r.noPartner ? '你选择先看自己的模式，下列建议写给你自己，不假设有固定对象。' : ''}</p>
-      <div class="tip-list">${tips}</div>
-      ${r.weekSignals?.items?.length ? `<div class="week-signals"><h3 class="week-signals-title">${escapeHtml(r.weekSignals.title || '本周可以先观察的信号')}</h3><ul>${r.weekSignals.items.map((it) => `<li>${escapeHtml(it)}</li>`).join('')}</ul></div>` : ''}`,
-      )}
-
-      ${section(
-        '09',
-        'sec-closeout',
-        escapeHtml(r.closing?.title || '收束'),
-        `<div class="prose-block">${sectionParas(r.closing || {})}</div>`,
-      )}
-
-      <section class="report-section disclaimer" id="sec-method">
-        <h2 class="report-h2"><span class="sec-n">10</span><span class="sec-title">方法与声明</span></h2>
-        <p>题目来自公有领域 IPIP（<a href="https://ipip.ori.org" target="_blank" rel="noopener">https://ipip.ori.org</a>），基于大五人格模型（Goldberg, 1992）。本测试是自我探索参考，不是心理诊断，也不能预测一段关系是否成功。中文题目为产品译本，并非官方 NEO 量表。</p>
-        <p class="report-footnote">${escapeHtml(r.disclaimer?.local || '作答仅存于本机 · 关系五维完整报告')}</p>
-      </section>
-    </article>
+    <div class="report-deck" data-page="${page}">
+      <div class="report-track" style="transform:translateX(-${page * 100}%)">
+        ${pageGuide}
+        ${pageDash}
+        ${pagePortrait}
+        ${pageDetail}
+      </div>
+    </div>
   </div>`);
 }
 
@@ -514,6 +523,16 @@ function bind(root) {
       } else {
         finish();
       }
+    } else if (action === 'report-prev') {
+      state.reportPage = Math.max(0, (state.reportPage || 0) - 1);
+      mount(document.getElementById('app'), { scroll: true });
+    } else if (action === 'report-next') {
+      state.reportPage = Math.min(3, (state.reportPage || 0) + 1);
+      mount(document.getElementById('app'), { scroll: true });
+    } else if (action === 'report-goto') {
+      const p = Number(btn.dataset.page);
+      if (!Number.isNaN(p)) state.reportPage = Math.max(0, Math.min(3, p));
+      mount(document.getElementById('app'), { scroll: true });
     } else if (action === 'restart') {
       Object.assign(state, {
         step: 'home',
@@ -524,6 +543,7 @@ function bind(root) {
         report: null,
         sample: false,
         exporting: false,
+        reportPage: 0,
       });
       mount(document.getElementById('app'));
     } else if (action === 'print') {
@@ -614,5 +634,6 @@ function finish() {
   state.report = buildReport({ scores, contextAnswers: state.contextAnswers });
   state.step = 'report';
   state.exporting = false;
+  state.reportPage = 0;
   mount(document.getElementById('app'));
 }

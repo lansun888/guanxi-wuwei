@@ -2017,6 +2017,194 @@ function formatDateShanghai(d = new Date()) {
   return `${y}-${m}-${day}`;
 }
 
+function keywordLead(explain) {
+  const s = String(explain || '');
+  const cut = s.indexOf('。');
+  if (cut > 12) return s.slice(0, cut + 1);
+  return s.slice(0, 48) + (s.length > 48 ? '…' : '');
+}
+
+function guideModules(scores, keyword) {
+  const top = (keyword?.top || []).map((f) => f.name).slice(0, 2).join('、') || '偏离中点的维';
+  return [
+    {
+      id: 'dims',
+      title: '五维分数',
+      blurb: '外向、宜人、尽责、情绪稳定、开放，各看位置不看排名',
+      tone: 'rose',
+    },
+    {
+      id: 'combo',
+      title: '突出组合',
+      blurb: `这次更扎眼的是${top}，看它们如何互相加强或拉扯`,
+      tone: 'mint',
+    },
+    {
+      id: 'close',
+      title: '靠近与后退',
+      blurb: '你怎样伸手、怎样留白，以及不安时容易怎样摆动',
+      tone: 'sky',
+    },
+    {
+      id: 'conflict',
+      title: '冲突反应',
+      blurb: '吵架当下的第一反应，和冷静后常后悔的点',
+      tone: 'sand',
+    },
+    {
+      id: 'commit',
+      title: '承诺与节奏',
+      blurb: '你更看重稳定、空间还是推进，节奏怎样才安心',
+      tone: 'lilac',
+    },
+    {
+      id: 'tips',
+      title: '可试用的建议',
+      blurb: '对着你的卡点给 3 条小行动，不是改造性格',
+      tone: 'peach',
+    },
+  ];
+}
+
+function shortBandPhrase(id, score, kind) {
+  const b = band(score);
+  const table = {
+    E: {
+      close: {
+        '偏高': '主动伸手、先把气氛带起来',
+        '略高': '愿意主动，也留得住独处',
+        '居中': '按电量在热闹与安静间切换',
+        '略低': '慢热，一对一更自在',
+        '偏低': '安静靠近，少表演感',
+      },
+      tip: {
+        '偏高': '把想念说成一次具体邀请',
+        '略高': '主动后落空时，先谈频率再脑补',
+        '居中': '每周用一句话报备自己的偏好',
+        '略低': '提前说明慢热不是冷淡',
+        '偏低': '留一个稳定的小联络点',
+      },
+    },
+    A: {
+      close: {
+        '偏高': '先照顾场面，常给对方台阶',
+        '略高': '愿意和解，也能留一点立场',
+        '居中': '能体谅也能在关键处坚持',
+        '略低': '边界清楚，少自我消耗式讨好',
+        '偏低': '直接谈事，重原则与真实',
+      },
+      tip: {
+        '偏高': '降温之后补一句真实在意',
+        '略高': '给台阶时别把需求一起让掉',
+        '居中': '平衡不等于和稀泥',
+        '略低': '直说时对准行为、留一句关心',
+        '偏低': '区分「这件事不行」和「你不行」',
+      },
+    },
+    ES: {
+      close: {
+        '偏高': '风波后较快回稳',
+        '略高': '多数时候能稳住节奏',
+        '居中': '有波动，也有回稳路径',
+        '略低': '对细节敏感，不确定易被放大',
+        '偏低': '身体警报先到，很需要安全感',
+      },
+      conflict: {
+        '偏高': '回稳快，别替对方跳过情绪',
+        '略高': '压力堆叠时也会突然烦躁',
+        '居中': '大事来时需要明确暂停键',
+        '略低': '先核实事实，再要一句明确回应',
+        '偏低': '先保护安全，再谈对错',
+      },
+      tip: {
+        '偏高': '翻篇前多问一句还想不想被听完',
+        '略高': '主动确认对方的不安信号',
+        '居中': '压力大时先用回稳动作',
+        '略低': '少连发追问，改一次清楚请求',
+        '偏低': '约定冷静时长并按时回来',
+      },
+    },
+  };
+  const pack = table[id];
+  if (!pack) return '';
+  const bucket = pack[kind] || pack.close || pack.tip;
+  return bucket?.[b] || '';
+}
+
+function dualPortraits(scores, ctx, keyword) {
+  const noPartner = isNoPartner(ctx);
+  const wants = wantsList(ctx);
+  const top = keyword?.top?.[0];
+  const q4 = ctx.q4 || '视情况反应';
+  const q6 = ctx.q6 || '';
+  const stuck = ctx.q3 || '';
+
+  const leftRows = [
+    { label: '靠近方式', value: shortBandPhrase('E', scores.E, 'close') },
+    { label: '靠近之后', value: shortBandPhrase('A', scores.A, 'close') },
+    {
+      label: '更需要的',
+      value: wants.length ? wants.slice(0, 2).join('、') : '先被安定地回应',
+    },
+    {
+      label: '最突出的维',
+      value: top
+        ? `${top.name}${top.high ? '偏高' : '偏低'}（${top.score}）`
+        : '见分数总览',
+    },
+    {
+      label: '一句提醒',
+      value: shortBandPhrase('A', scores.A, 'tip') || shortBandPhrase('E', scores.E, 'tip'),
+    },
+  ];
+
+  let uneasy = '不确定时容易紧一下';
+  if (q6 && q6 !== '暂时没有具体的人，先跳过这题') {
+    if (q6.includes('不安') || q6.includes('确认')) uneasy = '容易不安，想确认态度';
+    else if (q6.includes('猜')) uneasy = '对方少表达时容易猜来猜去';
+    else if (q6.includes('喘') || q6.includes('靠近')) uneasy = '距离不对时会窒息或够不着';
+    else if (q6.includes('节奏') || q6.includes('控制')) uneasy = '节奏/控制感不合最耗神';
+    else if (q6.includes('承诺')) uneasy = '认真程度说不清最耗神';
+    else uneasy = q6.length > 22 ? `${q6.slice(0, 22)}…` : q6;
+  } else if (scores.ES <= 26) {
+    uneasy = shortBandPhrase('ES', scores.ES, 'conflict');
+  }
+
+  const rightRows = [
+    {
+      label: '冲突第一反应',
+      value: q4.length > 24 ? `${q4.slice(0, 24)}…` : q4,
+    },
+    { label: '不安或紧绷时', value: uneasy },
+    {
+      label: '情绪敏感度',
+      value: shortBandPhrase('ES', scores.ES, 'conflict') || shortBandPhrase('ES', scores.ES, 'close'),
+    },
+    {
+      label: '此刻卡点',
+      value: stuck ? (stuck.length > 26 ? `${stuck.slice(0, 26)}…` : stuck) : '暂未标明',
+    },
+    {
+      label: '一句提醒',
+      value: shortBandPhrase('ES', scores.ES, 'tip') || '先安全，再说清楚，再谈对错',
+    },
+  ];
+
+  return {
+    title: '你的关系双画像',
+    left: {
+      tag: '靠近时',
+      title: noPartner ? '你伸出手时的样子' : '靠近时的你',
+      rows: leftRows,
+    },
+    right: {
+      tag: '冲突时',
+      title: noPartner ? '压力来时的你' : '冲突或后退时的你',
+      rows: rightRows,
+    },
+  };
+}
+
 export function buildReport({ scores, contextAnswers, generatedAt } = {}) {
   const ctx = {
     q1: contextAnswers.q1,
@@ -2051,6 +2239,9 @@ export function buildReport({ scores, contextAnswers, generatedAt } = {}) {
     keyword: keyword.name,
     keywordFactors: keyword.top,
     keywordExplain: keywordExplain(scores, keyword),
+    keywordLead: keywordLead(keywordExplain(scores, keyword)),
+    guideModules: guideModules(scores, keyword),
+    portraits: dualPortraits(scores, ctx, keyword),
     overview: {
       title: '这次报告建议你先抓住的三点',
       points: overviewHighlights(scores, ctx, keyword),
