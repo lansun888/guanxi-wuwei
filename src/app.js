@@ -73,7 +73,13 @@ function refreshContextNextButton(root) {
 }
 
 function render() {
-  const shell = el(`<div class="shell">
+  const isReport = state.step === 'report';
+  const shell = el(
+    isReport
+      ? `<div class="shell shell--report">
+    <main class="main" id="main"></main>
+  </div>`
+      : `<div class="shell">
     <header class="topbar">
       <div class="brand">关系五维</div>
       <span class="badge soft" title="本地计分">本地计分 · 不上传</span>
@@ -82,7 +88,8 @@ function render() {
     <footer class="site-footer">
       <p>题目来自公有领域 IPIP（<a href="https://ipip.ori.org" target="_blank" rel="noopener">ipip.ori.org</a>），基于大五人格模型（Goldberg, 1992）。中文题目为产品译本，并非官方 NEO 量表。本测试不是心理诊断，也不能预测关系成败。</p>
     </footer>
-  </div>`);
+  </div>`,
+  );
 
   const main = shell.querySelector('#main');
   if (state.step === 'home') main.appendChild(renderHome());
@@ -199,7 +206,7 @@ function renderReport() {
   const r = state.report;
   const tocItems = [
     ['sec-read', '阅读说明'],
-    ['sec-dims', '五维分数'],
+    ['sec-dims', '五维详解'],
     ['sec-combo', '突出组合'],
     ['sec-close', '靠近与后退'],
     ['sec-conflict', '冲突'],
@@ -209,22 +216,56 @@ function renderReport() {
   ];
   const toc = `
     <nav class="report-toc" aria-label="报告目录">
+      <p class="report-toc-title">目录</p>
       <ol class="report-toc-list">
         ${tocItems
           .map(
             ([id, label], i) =>
-              `<li><a href="#${id}"><span class="toc-n">${String(i + 1).padStart(2, '0')}</span><span class="toc-label">${label}</span></a></li>`,
+              `<li><a class="toc-link" href="#${id}"><span class="toc-n">${String(i + 1).padStart(2, '0')}</span><span class="toc-dots" aria-hidden="true"></span><span class="toc-label">${label}</span></a></li>`,
           )
           .join('')}
       </ol>
     </nav>`;
 
+  const scoreRows = (r.dimensions || [])
+    .map((d) => {
+      const pct = (d.position * 100).toFixed(1);
+      return `<tr>
+        <td class="score-name">${escapeHtml(d.name)}</td>
+        <td class="score-num">${d.score}<span class="score-denom">/50</span></td>
+        <td class="score-level">${escapeHtml(d.level)}</td>
+        <td class="score-pos" aria-label="量表位置">
+          <span class="mini-track"><span class="mini-fill" style="width:${pct}%"></span><span class="mini-mid"></span></span>
+        </td>
+      </tr>`;
+    })
+    .join('');
+
+  const scoreTable = `
+    <section class="score-summary" aria-label="五维分数总表">
+      <div class="score-summary-head">
+        <h2 class="score-summary-title">五维分数总表</h2>
+        <p class="score-summary-note">分数范围 10–50，中点 30；位置条表示本量表位置，不是常模百分位。</p>
+      </div>
+      <table class="score-table">
+        <thead>
+          <tr>
+            <th scope="col">维度</th>
+            <th scope="col">分数</th>
+            <th scope="col">等级</th>
+            <th scope="col">位置</th>
+          </tr>
+        </thead>
+        <tbody>${scoreRows}</tbody>
+      </table>
+    </section>`;
+
   const dims = r.dimensions
     .map((d) => {
       const pct = (d.position * 100).toFixed(1);
-      return `<article class="dim-card">
+      return `<article class="dim-block">
         <header class="dim-head">
-          <h3 class="bar-name">${escapeHtml(d.name)}</h3>
+          <h3 class="dim-name">${escapeHtml(d.name)}</h3>
           <div class="dim-scoreblock" aria-label="分数 ${d.score} 分，共 50 分，${escapeHtml(d.level)}">
             <span class="dim-score">${d.score}</span>
             <span class="dim-score-meta"><span class="dim-denom">/ 50</span><span class="dim-level">${escapeHtml(d.level)}</span></span>
@@ -235,7 +276,7 @@ function renderReport() {
           <div class="bar-mid" title="量表中点 30"></div>
         </div>
         <p class="dim-label">在关系里通常意味着什么</p>
-        <p class="bar-meaning">${escapeHtml(d.meaning)}</p>
+        <p class="dim-meaning">${escapeHtml(d.meaning)}</p>
         <div class="dim-split">
           <div>
             <p class="dim-label">可能的优势</p>
@@ -267,15 +308,14 @@ function renderReport() {
   const tips = (r.suggestions || [])
     .map((s, i) => {
       const steps = (s.steps || []).map((st) => `<li>${escapeHtml(st)}</li>`).join('');
-      const first = s.firstTry ? ' tip-card--first' : '';
       const mark = s.firstTry
-        ? `<p class="tip-mark">可以先试的一步</p>`
+        ? `<span class="tip-mark">可以先试的一步</span>`
         : '';
-      return `<article class="tip-card${first}">
-        ${mark}
+      return `<article class="tip-item">
         <header class="tip-head">
           <span class="tip-n">${String(i + 1).padStart(2, '0')}</span>
           <h3 class="tip-title">${escapeHtml(s.title)}</h3>
+          ${mark}
         </header>
         <p class="tip-why"><span class="dim-label">为何适合你</span>${escapeHtml(s.why)}</p>
         <p class="dim-label">可以怎么做</p>
@@ -286,9 +326,7 @@ function renderReport() {
 
   const how = (r.howToRead || []).map((p) => `<li>${escapeHtml(p)}</li>`).join('');
   const exportLabel = state.exporting ? '正在生成图片…' : '保存报告图';
-  const sampleNote = state.sample
-    ? `<span class="report-sample-note"> · 示例</span>`
-    : '';
+  const sampleNote = state.sample ? ' · 示例' : '';
 
   const brief = r.contextBrief || {};
   const metaRows = [
@@ -302,9 +340,7 @@ function renderReport() {
         `<div class="report-meta-row"><dt>${k}</dt><dd>${escapeHtml(v)}</dd></div>`,
     )
     .join('');
-  const metaBlock = metaRows
-    ? `<dl class="report-meta">${metaRows}</dl>`
-    : '';
+  const metaBlock = metaRows ? `<dl class="report-meta">${metaRows}</dl>` : '';
 
   const section = (num, id, title, body) => `
     <section class="report-section" id="${id}">
@@ -312,84 +348,82 @@ function renderReport() {
       ${body}
     </section>`;
 
-  return el(`<section class="card report">
-    <header class="report-header">
-      <div class="report-running">
-        <span class="report-product">关系五维</span>
-        <span class="report-running-meta">完整报告 · ${escapeHtml(r.generatedAt || '')}${sampleNote}</span>
-      </div>
-      <h1 class="keyword">${escapeHtml(r.keyword)}</h1>
-      <p class="lead keyword-explain">${escapeHtml(r.keywordExplain || '')}</p>
-      ${metaBlock}
-    </header>
-    ${toc}
-
-    ${section(
-      '01',
-      'sec-read',
-      '如何阅读这份报告',
-      `<ul class="how-read">${how}</ul>`,
-    )}
-
-    ${section(
-      '02',
-      'sec-dims',
-      '五维分数与关系含义',
-      `<p class="hint">条形图中点对应量表 30 分，表示本量表位置，不是常模百分位。</p>
-    <div class="bars dim-list">${dims}</div>`,
-    )}
-
-    ${section(
-      '03',
-      'sec-combo',
-      escapeHtml(r.combo?.title || '突出组合解读'),
-      `<div class="prose-block">${comboParas}</div>`,
-    )}
-
-    ${section(
-      '04',
-      'sec-close',
-      escapeHtml(r.closeness?.title || '靠近与后退'),
-      `<div class="prose-block">${sectionParas(r.closeness || {})}</div>`,
-    )}
-
-    ${section(
-      '05',
-      'sec-conflict',
-      escapeHtml(r.conflict?.title || '吵架或冲突时容易怎样'),
-      `<div class="prose-block">${sectionParas(r.conflict || {})}</div>`,
-    )}
-
-    ${section(
-      '06',
-      'sec-commit',
-      escapeHtml(r.commitment?.title || '对承诺和节奏的需求'),
-      `<div class="prose-block">${sectionParas(r.commitment || {})}</div>`,
-    )}
-
-    ${section(
-      '07',
-      'sec-tips',
-      '针对这次卡点的建议',
-      `<p class="hint">针对你选的卡点「${escapeHtml(r.stuckLabel || '')}」，并参考你希望建议偏「${escapeHtml(r.preferLabel || '')}」的方向。${r.noPartner ? '你选择先看自己的模式，下列建议写给你自己，不假设有固定对象。' : ''}</p>
-    <div class="tip-list">${tips}</div>`,
-    )}
-
-    <section class="report-section disclaimer" id="sec-method">
-      <h2 class="report-h2"><span class="sec-n">08</span><span class="sec-title">方法与声明</span></h2>
-      <p>题目来自公有领域 IPIP（<a href="https://ipip.ori.org" target="_blank" rel="noopener">https://ipip.ori.org</a>），基于大五人格模型（Goldberg, 1992）。本测试是自我探索参考，不是心理诊断，也不能预测一段关系是否成功。中文题目为产品译本，并非官方 NEO 量表。</p>
-      <p class="report-footnote">${escapeHtml(r.disclaimer?.local || '作答仅存于本机 · 关系五维完整报告')}</p>
-    </section>
-
-    <div class="nav-row report-actions">
+  return el(`<div class="report-stage">
+    <div class="report-toolbar no-print">
       <button type="button" class="btn primary" data-action="save-image" ${state.exporting ? 'disabled' : ''}>${exportLabel}</button>
       <button type="button" class="btn ghost" data-action="print">打印</button>
-    </div>
-    <div class="nav-row">
       <button type="button" class="btn ghost" data-action="restart">重新测评</button>
     </div>
-    <p class="hint export-hint">「保存报告图」会在本机生成一张适合手机分享的长图（完整报告结构），不会上传你的答案。</p>
-  </section>`);
+    <p class="report-toolbar-hint no-print">作答仅存于本机，不会上传。「保存报告图」在本机生成长图。</p>
+
+    <article class="report-paper report">
+      <header class="report-header">
+        <div class="report-letterhead">
+          <span class="report-product">关系五维</span>
+          <span class="report-running-meta">完整报告 · ${escapeHtml(r.generatedAt || '')}${sampleNote}</span>
+        </div>
+        <div class="report-rule" aria-hidden="true"></div>
+        <h1 class="keyword">${escapeHtml(r.keyword)}</h1>
+        <p class="keyword-explain">${escapeHtml(r.keywordExplain || '')}</p>
+        ${metaBlock}
+      </header>
+
+      ${scoreTable}
+      ${toc}
+
+      ${section('01', 'sec-read', '如何阅读这份报告', `<ul class="how-read">${how}</ul>`)}
+
+      ${section(
+        '02',
+        'sec-dims',
+        '五维分数与关系含义',
+        `<p class="hint">以下按维度展开说明。条形中点对应量表 30 分。</p>
+      <div class="dim-list">${dims}</div>`,
+      )}
+
+      ${section(
+        '03',
+        'sec-combo',
+        escapeHtml(r.combo?.title || '突出组合解读'),
+        `<div class="prose-block">${comboParas}</div>`,
+      )}
+
+      ${section(
+        '04',
+        'sec-close',
+        escapeHtml(r.closeness?.title || '靠近与后退'),
+        `<div class="prose-block">${sectionParas(r.closeness || {})}</div>`,
+      )}
+
+      ${section(
+        '05',
+        'sec-conflict',
+        escapeHtml(r.conflict?.title || '吵架或冲突时容易怎样'),
+        `<div class="prose-block">${sectionParas(r.conflict || {})}</div>`,
+      )}
+
+      ${section(
+        '06',
+        'sec-commit',
+        escapeHtml(r.commitment?.title || '对承诺和节奏的需求'),
+        `<div class="prose-block">${sectionParas(r.commitment || {})}</div>`,
+      )}
+
+      ${section(
+        '07',
+        'sec-tips',
+        '针对这次卡点的建议',
+        `<p class="hint">针对你选的卡点「${escapeHtml(r.stuckLabel || '')}」，并参考你希望建议偏「${escapeHtml(r.preferLabel || '')}」的方向。${r.noPartner ? '你选择先看自己的模式，下列建议写给你自己，不假设有固定对象。' : ''}</p>
+      <div class="tip-list">${tips}</div>`,
+      )}
+
+      <section class="report-section disclaimer" id="sec-method">
+        <h2 class="report-h2"><span class="sec-n">08</span><span class="sec-title">方法与声明</span></h2>
+        <p>题目来自公有领域 IPIP（<a href="https://ipip.ori.org" target="_blank" rel="noopener">https://ipip.ori.org</a>），基于大五人格模型（Goldberg, 1992）。本测试是自我探索参考，不是心理诊断，也不能预测一段关系是否成功。中文题目为产品译本，并非官方 NEO 量表。</p>
+        <p class="report-footnote">${escapeHtml(r.disclaimer?.local || '作答仅存于本机 · 关系五维完整报告')}</p>
+      </section>
+    </article>
+  </div>`);
 }
 
 function bind(root) {
