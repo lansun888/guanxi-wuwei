@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Redeem plaintext / operator secrets (never commit)
+guanxi-wuwei-secrets/
+../guanxi-wuwei-secrets/
+redeem-codes*.txt
+**/redeem-codes*.txt
+*.redeem-plain.txt

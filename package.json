@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "generate:codes": "node scripts/generate-redeem-codes.mjs"
   },
   "devDependencies": {
     "vite": "^7.2.4",

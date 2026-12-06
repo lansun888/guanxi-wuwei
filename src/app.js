@@ -1,13 +1,19 @@
 import { contextQuestions } from './data/contextQuestions.js';
 import { ipipItems, LIKERT } from './data/ipip50.js';
+import { REDEEM_HASH_SET } from './data/redeemHashes.js';
 import { scoreIpip50 } from './scoring.js';
 import { buildReport } from './report.js';
 import { downloadReportImage } from './exportReport.js';
+import {
+  isUnlockRemembered,
+  rememberUnlock,
+  verifyRedeemCode,
+} from './redeem.js';
 
 const IPIP_PAGE_SIZE = 5;
 
 const state = {
-  step: 'home', // home | context | ipip | report
+  step: 'home', // home | redeem | context | ipip | report
   contextIndex: 0,
   contextAnswers: {},
   ipipPage: 0,
@@ -16,6 +22,9 @@ const state = {
   sample: false,
   exporting: false,
   reportPage: 0,
+  redeemInput: '',
+  redeemError: '',
+  redeemBusy: false,
 };
 
 function el(html) {
@@ -94,6 +103,7 @@ function render() {
 
   const main = shell.querySelector('#main');
   if (state.step === 'home') main.appendChild(renderHome());
+  else if (state.step === 'redeem') main.appendChild(renderRedeem());
   else if (state.step === 'context') main.appendChild(renderContext());
   else if (state.step === 'ipip') main.appendChild(renderIpip());
   else if (state.step === 'report') main.appendChild(renderReport());
@@ -101,6 +111,7 @@ function render() {
 }
 
 function renderHome() {
+  const unlocked = isUnlockRemembered();
   return el(`<section class="card home">
     <p class="eyebrow">自我探索 · 感情与相处</p>
     <h1>看清你在感情和相处里的模式</h1>
@@ -109,13 +120,33 @@ function renderHome() {
       <li>作答与计分全部在本地完成，不上传答案，不设账号</li>
       <li>理论来源：大五人格；题目来自公有领域 IPIP（Goldberg, 1992）</li>
       <li>这是自我探索工具，不是心理诊断，也不能预测一段关系会不会成功</li>
-      <li>测完即可获得完整正式报告，并支持保存报告长图</li>
+      <li>完整测评需要兑换码；「查看示例报告」可免费预览版式与结构</li>
     </ul>
     <div class="nav-row">
-      <button type="button" class="btn primary" data-action="start">开始测评</button>
+      <button type="button" class="btn primary" data-action="start">${unlocked ? '开始测评' : '输入兑换码并开始'}</button>
       <button type="button" class="btn ghost" data-action="sample">查看示例报告</button>
     </div>
-    <p class="hint">示例报告用的是「恋爱中、冲突后容易躲开又后悔」的预设作答，方便先看版式，不是你的结果。</p>
+    <p class="hint">${unlocked ? '本机已兑换过，可直接开始完整测评。' : '购买后会收到兑换码（形如 GXW-XXXX-XXXX）。示例报告不用兑换码，用的是预设作答，方便先看版式，不是你的结果。'}</p>
+  </section>`);
+}
+
+function renderRedeem() {
+  const busy = state.redeemBusy;
+  const err = state.redeemError
+    ? `<p class="redeem-error" role="alert">${escapeHtml(state.redeemError)}</p>`
+    : '';
+  return el(`<section class="card redeem">
+    <p class="eyebrow">完整测评</p>
+    <h1 class="q-title">输入兑换码</h1>
+    <p class="lead">兑换成功后，本机浏览器会记住状态，刷新一般不必重输。示例报告仍可从首页免费查看。</p>
+    <label class="redeem-label" for="redeem-code">兑换码</label>
+    <input id="redeem-code" class="redeem-input" type="text" name="redeem" autocomplete="one-time-code" spellcheck="false" placeholder="GXW-XXXX-XXXX" value="${escapeHtml(state.redeemInput || '')}" ${busy ? 'disabled' : ''} />
+    ${err}
+    <p class="hint">不区分大小写，多打的空格不要紧。当前为静态站前端校验：无法在服务端作废单码，请勿把码发到公开评论。</p>
+    <div class="nav-row">
+      <button type="button" class="btn ghost" data-action="redeem-back" ${busy ? 'disabled' : ''}>返回</button>
+      <button type="button" class="btn primary" data-action="redeem-submit" ${busy ? 'disabled' : ''}>${busy ? '校验中…' : '确认兑换'}</button>
+    </div>
   </section>`);
 }
 
@@ -486,11 +517,23 @@ function bind(root) {
 
     if (action === 'start') {
       state.sample = false;
-      state.step = 'context';
-      state.contextIndex = 0;
-      mount(document.getElementById('app'));
+      state.redeemError = '';
+      if (isUnlockRemembered()) {
+        beginAssessment();
+      } else {
+        state.step = 'redeem';
+        state.redeemInput = state.redeemInput || '';
+        mount(document.getElementById('app'));
+      }
     } else if (action === 'sample') {
       loadSampleReport();
+    } else if (action === 'redeem-back') {
+      state.step = 'home';
+      state.redeemError = '';
+      state.redeemBusy = false;
+      mount(document.getElementById('app'));
+    } else if (action === 'redeem-submit') {
+      void handleRedeemSubmit();
     } else if (action === 'ctx-back') {
       if (state.contextIndex > 0) state.contextIndex -= 1;
       mount(document.getElementById('app'));
@@ -544,6 +587,8 @@ function bind(root) {
         sample: false,
         exporting: false,
         reportPage: 0,
+        redeemError: '',
+        redeemBusy: false,
       });
       mount(document.getElementById('app'));
     } else if (action === 'print') {
@@ -551,6 +596,23 @@ function bind(root) {
     } else if (action === 'save-image') {
       void handleSaveImage();
     }
+  });
+
+  root.addEventListener('input', (e) => {
+    const input = e.target;
+    if (!(input instanceof HTMLInputElement)) return;
+    if (input.id === 'redeem-code') {
+      state.redeemInput = input.value;
+      if (state.redeemError) state.redeemError = '';
+    }
+  });
+
+  root.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    const input = e.target;
+    if (!(input instanceof HTMLInputElement) || input.id !== 'redeem-code') return;
+    e.preventDefault();
+    void handleRedeemSubmit();
   });
 
   root.addEventListener('change', (e) => {
@@ -627,6 +689,45 @@ function loadSampleReport() {
   }
   state.ipipAnswers = answers;
   finish();
+}
+
+function beginAssessment() {
+  state.sample = false;
+  state.step = 'context';
+  state.contextIndex = 0;
+  state.contextAnswers = {};
+  state.ipipPage = 0;
+  state.ipipAnswers = {};
+  state.report = null;
+  state.reportPage = 0;
+  state.redeemError = '';
+  state.redeemBusy = false;
+  mount(document.getElementById('app'));
+}
+
+async function handleRedeemSubmit() {
+  if (state.redeemBusy) return;
+  state.redeemBusy = true;
+  state.redeemError = '';
+  mount(document.getElementById('app'), { scroll: false });
+  try {
+    const result = await verifyRedeemCode(state.redeemInput, REDEEM_HASH_SET);
+    if (!result.ok) {
+      state.redeemError =
+        result.reason === 'format'
+          ? '兑换码格式不对。请检查是否为 GXW-XXXX-XXXX（不含字母 O/I 与数字 0/1）。'
+          : '兑换码无效。请核对后重试；如刚购买，把订单截图发给卖家即可。';
+      return;
+    }
+    rememberUnlock();
+    beginAssessment();
+  } catch (err) {
+    console.error(err);
+    state.redeemError = '校验失败，请换个浏览器重试，或稍后再试。';
+  } finally {
+    state.redeemBusy = false;
+    if (state.step === 'redeem') mount(document.getElementById('app'), { scroll: false });
+  }
 }
 
 function finish() {

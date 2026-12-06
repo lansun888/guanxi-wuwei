@@ -109,7 +109,46 @@ body {
 }
 
 .lead, .hint, .muted { color: var(--muted); }
+
 .hint { font-size: 14px; margin: 0 0 12px; }
+
+.redeem-label {
+  display: block;
+  margin: 8px 0 6px;
+  font-size: 13px;
+  font-weight: 650;
+  color: #3a3531;
+}
+
+.redeem-input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: #fff;
+  color: var(--ink);
+}
+
+.redeem-input:focus {
+  outline: 3px solid color-mix(in srgb, var(--accent) 35%, white);
+  outline-offset: 1px;
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+.redeem-error {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f8ecee;
+  color: #7a3a45;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
 
 .bullets {
   margin: 16px 0 22px;
