@@ -31,11 +31,45 @@ function escapeHtml(s) {
     .replace(/"/g, '&quot;');
 }
 
-export function mount(root) {
+export function mount(root, { scroll = true } = {}) {
   root.innerHTML = '';
   root.appendChild(render());
   bind(root);
-  window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+  if (scroll) window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+function updateLikertSelection(input) {
+  const group = input.closest('.likert');
+  if (!group) return;
+  const value = input.value;
+  group.querySelectorAll('.likert-opt').forEach((lab) => {
+    const on = lab.querySelector('input')?.value === value;
+    lab.classList.toggle('selected', on);
+  });
+}
+
+function updateOptionSelection(input) {
+  const wrap = input.closest('.options');
+  if (!wrap) return;
+  wrap.querySelectorAll('.option').forEach((lab) => {
+    const box = lab.querySelector('input');
+    lab.classList.toggle('selected', Boolean(box?.checked));
+  });
+}
+
+function refreshIpipNextButton(root) {
+  const btn = root.querySelector('[data-action="ipip-next"]');
+  if (!btn) return;
+  const start = state.ipipPage * IPIP_PAGE_SIZE;
+  const pageItems = ipipItems.slice(start, start + IPIP_PAGE_SIZE);
+  btn.disabled = !pageItems.every((it) => state.ipipAnswers[it.id] != null);
+}
+
+function refreshContextNextButton(root) {
+  const btn = root.querySelector('[data-action="ctx-next"]');
+  if (!btn) return;
+  const q = contextQuestions[state.contextIndex];
+  btn.disabled = !isContextAnswered(q);
 }
 
 function render() {
@@ -220,7 +254,21 @@ function renderReport() {
 }
 
 function bind(root) {
+  if (root.dataset.bound === '1') return;
+  root.dataset.bound = '1';
+
   root.addEventListener('click', (e) => {
+    const opt = e.target.closest('.likert-opt, .option');
+    if (opt && !e.target.closest('[data-action]')) {
+      const input = opt.querySelector('input');
+      if (input && !input.disabled) {
+        if (input.type === 'radio' && !input.checked) {
+          input.checked = true;
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+    }
+
     const btn = e.target.closest('[data-action]');
     if (!btn || btn.disabled) return;
     const action = btn.dataset.action;
@@ -290,7 +338,8 @@ function bind(root) {
     if (input.name && input.name.startsWith('ipip-')) {
       const id = Number(input.name.replace('ipip-', ''));
       state.ipipAnswers[id] = Number(input.value);
-      mount(document.getElementById('app'));
+      updateLikertSelection(input);
+      refreshIpipNextButton(root);
       return;
     }
 
@@ -310,7 +359,8 @@ function bind(root) {
     } else {
       state.contextAnswers[qid] = input.value;
     }
-    mount(document.getElementById('app'));
+    updateOptionSelection(input);
+    refreshContextNextButton(root);
   });
 }
 
